@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#050a12">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>Танковый Улей — Tank Hive</title>
+  <meta name="description" content="2D-аркада в браузере: один танк, экономика кристаллов, турели и восемь волн роя. Starcraft × Танчики.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-sigil" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img">
+            <path d="M24 3 41 13v20L24 45 7 33V13Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M24 10 35 17v14L24 38 13 31V17Z" fill="rgba(95,233,255,.08)" stroke="currentColor" stroke-width="1"/>
+            <path d="M18 28h11l3 4H16Z" fill="currentColor" opacity=".85"/>
+            <path d="M22 23h6v4h-6zM27 19h9v3h-9z" fill="currentColor"/>
+            <circle cx="24" cy="24" r="2.2" fill="#07111b"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Танковый Улей</h1>
+          <p>Starcraft × Танчики · сектор&nbsp;7</p>
+        </div>
+      </div>
+
+      <div class="telemetry">
+        <div class="readout readout-hp">
+          <div class="readout-top"><span>Танк</span><b id="hpValue">100 / 100</b></div>
+          <div class="meter"><i id="hpFill"></i></div>
+        </div>
+        <div class="readout readout-base">
+          <div class="readout-top"><span>Матка</span><b id="baseValue">650 / 650</b></div>
+          <div class="meter meter-base"><i id="baseFill"></i></div>
+        </div>
+        <div class="readout readout-res">
+          <div class="readout-top"><span>Ресурс</span><b id="resValue">18</b></div>
+          <div class="readout-sub" id="resSub">кристаллы</div>
+        </div>
+        <div class="readout readout-wave">
+          <div class="readout-top"><span>Волна</span><b id="waveValue">0 / 8</b></div>
+          <div class="readout-sub" id="waveSub">подготовка</div>
+        </div>
+      </div>
+
+      <div class="utility">
+        <button class="icon-btn" id="soundBtn" type="button" aria-label="Звук" title="Звук (M)">
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/>
+            <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/>
+            <path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="pauseBtn" type="button" aria-label="Пауза" title="Пауза (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 5h4v14H7zM14 5h4v14h-4z" fill="currentColor"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="game" width="960" height="720" aria-label="Игровое поле"></canvas>
+        <div class="stage-effects" aria-hidden="true"></div>
+        <div class="corner corner-tl" aria-hidden="true"></div>
+        <div class="corner corner-tr" aria-hidden="true"></div>
+        <div class="corner corner-bl" aria-hidden="true"></div>
+        <div class="corner corner-br" aria-hidden="true"></div>
+
+        <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
+        <div class="toasts" id="toasts" aria-live="polite"></div>
+
+        <section class="overlay" id="startOverlay">
+          <div class="overlay-card start-card">
+            <div class="eyebrow"><i></i> ПРОТОКОЛ «УЛЕЙ» · АКТИВЕН</div>
+            <h2 class="display-title"><span>Танковый</span><span>Улей</span></h2>
+            <p class="lead">Один танк. Одна матка. Восемь волн роя. Собирайте кристаллы гусеницами, стройте оборону и не дайте пробить ядро.</p>
+
+            <div class="brief-grid">
+              <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним</span></div>
+              <div class="brief-item"><b>02</b><span>Ставьте <em>турели</em> и барьеры за ресурс</span></div>
+              <div class="brief-item"><b>03</b><span>Улучшайте <em>урон</em>, броню и ход</span></div>
+              <div class="brief-item"><b>04</b><span>Переживите <em>8 волн</em>. Матка — ваша жизнь</span></div>
+            </div>
+
+            <div class="control-chips">
+              <span><kbd>WASD</kbd> движение</span>
+              <span><kbd>ЛКМ</kbd> огонь</span>
+              <span><kbd>ПКМ</kbd> строить / снос</span>
+              <span><kbd>1–3</kbd> постройки</span>
+              <span><kbd>4–6</kbd> улучшения</span>
+            </div>
+
+            <button class="primary-btn" id="startBtn" type="button">
+              <span>Запустить протокол</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7Z" fill="currentColor"/></svg>
+            </button>
+            <p class="start-foot">5–8 минут · одна карта · без установки</p>
+          </div>
+        </section>
+
+        <section class="overlay overlay-dark" id="pauseOverlay" hidden>
+          <div class="overlay-card compact-card">
+            <div class="eyebrow"><i></i> СИСТЕМА НА ПАУЗЕ</div>
+            <h2 class="compact-title">Передышка</h2>
+            <p class="compact-text">Экономика и рой замерли. Можно выдохнуть — но матка всё ещё под прицелом.</p>
+            <div class="overlay-actions">
+              <button class="primary-btn" id="resumeBtn" type="button">Продолжить</button>
+              <button class="ghost-btn" id="restartPauseBtn" type="button">Заново</button>
+            </div>
+            <p class="start-foot"><kbd>P</kbd> или <kbd>Esc</kbd> — вернуться в бой</p>
+          </div>
+        </section>
+
+        <section class="overlay overlay-dark" id="endOverlay" hidden>
+          <div class="overlay-card compact-card end-card">
+            <div class="eyebrow" id="endEyebrow"><i></i> ОТЧЁТ ОПЕРАЦИИ</div>
+            <h2 class="compact-title" id="endTitle">Улей выстоял</h2>
+            <p class="compact-text" id="endText">Все волны отбиты. Ядро матки в безопасности.</p>
+
+            <div class="end-stats">
+              <div><span>Волн</span><b id="endWaves">0</b></div>
+              <div><span>Уничтожено</span><b id="endKills">0</b></div>
+              <div><span>Кристаллов</span><b id="endCollected">0</b></div>
+              <div><span>Счёт</span><b id="endScore">0</b></div>
+            </div>
+            <div class="end-meta"><span id="endTime">00:00</span><span id="endDeaths">Потерь танка: 0</span></div>
+
+            <div class="overlay-actions">
+              <button class="primary-btn" id="restartBtn" type="button">Сыграть снова</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stage-caption">
+        <span><i class="live-dot"></i> СЕКТОР 7 · ЖИВОЙ ФРОНТ</span>
+        <span><b>ЛКМ</b> огонь · <b>ПКМ</b> строить · <b>P</b> пауза</span>
+      </div>
+    </main>
+
+    <footer class="dock">
+      <div class="dock-group">
+        <div class="dock-heading"><span>Постройки</span><small>ПКМ — установить</small></div>
+        <div class="cards">
+          <button class="card build-card is-selected" data-build="turret" type="button" aria-pressed="true">
+            <span class="hotkey">1</span>
+            <span class="card-icon icon-turret" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M6 26h20v3H6z" fill="currentColor" opacity=".35"/><path d="M16 5l9 5v13l-9 5-9-5V10Z" fill="rgba(95,233,255,.08)" stroke="currentColor" stroke-width="1.3"/><circle cx="16" cy="17" r="5.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M16 17h9v3h-9z" fill="currentColor"/><circle cx="16" cy="17" r="2" fill="currentColor"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Турель</span><span class="card-desc">Автонаведение</span></span>
+            <span class="card-cost"><i class="crystal"></i>15</span>
+          </button>
+
+          <button class="card build-card" data-build="wall" type="button" aria-pressed="false">
+            <span class="hotkey">2</span>
+            <span class="card-icon icon-wall" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M4 8h24v6H4zM4 16h24v6H4z" fill="rgba(255,178,74,.1)" stroke="currentColor" stroke-width="1.2"/><path d="M4 8h8v6H4zM20 8h8v6h-8zM12 16h8v6h-8z" fill="currentColor" opacity=".55"/><path d="M4 24h24v5H4z" fill="currentColor" opacity=".25"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Барьер</span><span class="card-desc">Блокирует путь</span></span>
+            <span class="card-cost"><i class="crystal"></i>6</span>
+          </button>
+
+          <button class="card build-card" data-build="drone" type="button" aria-pressed="false">
+            <span class="hotkey">3</span>
+            <span class="card-icon icon-drone" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 6l10 14-10 6-10-6Z" fill="rgba(126,240,200,.1)" stroke="currentColor" stroke-width="1.3"/><path d="M13 15h7v3h-7z" fill="currentColor"/><path d="M16 12v11" stroke="currentColor" stroke-width="1.2"/><circle cx="16" cy="17" r="2.2" fill="currentColor"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Мини-танк</span><span class="card-desc" id="droneCount">прикрытие · 0/4</span></span>
+            <span class="card-cost"><i class="crystal"></i>20</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-divider" aria-hidden="true"></div>
+
+      <div class="dock-group">
+        <div class="dock-heading"><span>Улучшения танка</span><small>навсегда</small></div>
+        <div class="cards">
+          <button class="card upgrade-card" data-upgrade="damage" type="button">
+            <span class="hotkey">4</span>
+            <span class="card-icon icon-up" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".5"/><path d="M16 6v8M16 18v8M6 16h8M18 16h8" stroke="currentColor" stroke-width="1.3"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M22 9l3-3M25 12h4" stroke="currentColor" stroke-width="1.6"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Урон</span><span class="card-desc" id="damageLevel">ур. 1 · 12</span></span>
+            <span class="card-cost" id="damageCost"><i class="crystal"></i>25</span>
+          </button>
+
+          <button class="card upgrade-card" data-upgrade="armor" type="button">
+            <span class="hotkey">5</span>
+            <span class="card-icon icon-up" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 4l10 4v8c0 6-4 10-10 12C10 26 6 22 6 16V8Z" fill="rgba(95,233,255,.08)" stroke="currentColor" stroke-width="1.3"/><path d="M12 16l3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Броня</span><span class="card-desc" id="armorLevel">ур. 1 · 100 HP</span></span>
+            <span class="card-cost" id="armorCost"><i class="crystal"></i>25</span>
+          </button>
+
+          <button class="card upgrade-card" data-upgrade="speed" type="button">
+            <span class="hotkey">6</span>
+            <span class="card-icon icon-up" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M5 22h13l7-9h4l-8 12H5Z" fill="rgba(255,178,74,.1)" stroke="currentColor" stroke-width="1.3"/><path d="M4 12h9M8 7h9M2 17h8" stroke="currentColor" stroke-width="1.7"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Ход</span><span class="card-desc" id="speedLevel">ур. 1 · 2.25</span></span>
+            <span class="card-cost" id="speedCost"><i class="crystal"></i>20</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <div class="tipbar">
+      <span><b>WASD</b> / стрелки — движение</span>
+      <span><b>ЛКМ</b> — огонь по курсору</span>
+      <span><b>ПКМ</b> — поставить выбранное · по своей турели/стене — снос</span>
+      <span><b>Пробел</b> — огонь · <b>M</b> — звук</span>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

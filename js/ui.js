@@ -1,0 +1,309 @@
+/* DOM-интерфейс: HUD, карточки, оверлеи, тосты */
+(function (TH) {
+  'use strict';
+
+  const U = TH.U;
+  const CFG = TH.CFG;
+
+  const UI = {
+    game: null,
+    els: {},
+    _lastUpdate: 0,
+    _cache: {},
+    _toastTimers: [],
+
+    init(game) {
+      this.game = game;
+      const $ = (id) => document.getElementById(id);
+      this.els = {
+        hpFill: $('hpFill'),
+        hpValue: $('hpValue'),
+        hpReadout: document.querySelector('.readout-hp'),
+        baseReadout: document.querySelector('.readout-base'),
+        baseFill: $('baseFill'),
+        baseValue: $('baseValue'),
+        resValue: $('resValue'),
+        resSub: $('resSub'),
+        waveValue: $('waveValue'),
+        waveSub: $('waveSub'),
+        soundBtn: $('soundBtn'),
+        pauseBtn: $('pauseBtn'),
+        startOverlay: $('startOverlay'),
+        pauseOverlay: $('pauseOverlay'),
+        endOverlay: $('endOverlay'),
+        startBtn: $('startBtn'),
+        resumeBtn: $('resumeBtn'),
+        restartPauseBtn: $('restartPauseBtn'),
+        restartBtn: $('restartBtn'),
+        endEyebrow: $('endEyebrow'),
+        endTitle: $('endTitle'),
+        endText: $('endText'),
+        endWaves: $('endWaves'),
+        endKills: $('endKills'),
+        endCollected: $('endCollected'),
+        endScore: $('endScore'),
+        endTime: $('endTime'),
+        endDeaths: $('endDeaths'),
+        toasts: $('toasts'),
+        damageFlash: $('damageFlash'),
+        droneCount: $('droneCount'),
+        damageLevel: $('damageLevel'),
+        armorLevel: $('armorLevel'),
+        speedLevel: $('speedLevel'),
+        damageCost: $('damageCost'),
+        armorCost: $('armorCost'),
+        speedCost: $('speedCost')
+      };
+
+      // Кнопки и карточки.
+      this.els.startBtn.addEventListener('click', () => {
+        TH.Audio.init();
+        TH.Audio.play('click');
+        this.hideOverlays();
+        game.start();
+      });
+      this.els.resumeBtn.addEventListener('click', () => {
+        game.setPaused(false);
+        TH.Audio.play('click');
+      });
+      this.els.restartPauseBtn.addEventListener('click', () => {
+        this.hideOverlays();
+        game.restart();
+      });
+      this.els.restartBtn.addEventListener('click', () => {
+        this.hideOverlays();
+        game.restart();
+      });
+      this.els.pauseBtn.addEventListener('click', () => {
+        if (game.phase === 'menu' || game.phase === 'won' || game.phase === 'lost') return;
+        game.togglePause();
+      });
+      this.els.soundBtn.addEventListener('click', () => {
+        TH.Audio.init();
+        const muted = TH.Audio.toggle();
+        this.setMuted(muted);
+      });
+
+      document.querySelectorAll('.build-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          if (!game.isActive()) return;
+          game.selectBuild(card.dataset.build);
+          card.blur();
+        });
+      });
+      document.querySelectorAll('.upgrade-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          if (!game.isActive()) return;
+          game.buyUpgrade(card.dataset.upgrade);
+          card.blur();
+        });
+      });
+
+      document.addEventListener('contextmenu', (e) => {
+        if (e.target && (e.target.closest('.card') || e.target.id === 'game')) e.preventDefault();
+      });
+
+      let storedMuted = false;
+      try {
+        storedMuted = localStorage.getItem('tankhive.muted') === '1';
+      } catch (e) {
+        storedMuted = false;
+      }
+      this.setMuted(storedMuted);
+      this.setSelectedBuild(game.selectedBuild);
+      this.hideOverlays();
+      this.els.startOverlay.hidden = false;
+      this.update(game, true);
+    },
+
+    setMuted(muted) {
+      if (!this.els.soundBtn) return;
+      this.els.soundBtn.classList.toggle('is-muted', !!muted);
+      this.els.soundBtn.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+    },
+
+    setSelectedBuild(name) {
+      document.querySelectorAll('.build-card').forEach((card) => {
+        const active = card.dataset.build === name;
+        card.classList.toggle('is-selected', active);
+        card.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    },
+
+    hideOverlays() {
+      if (this.els.startOverlay) this.els.startOverlay.hidden = true;
+      if (this.els.pauseOverlay) this.els.pauseOverlay.hidden = true;
+      if (this.els.endOverlay) this.els.endOverlay.hidden = true;
+    },
+
+    showPause() {
+      if (!this.els.pauseOverlay) return;
+      this.els.endOverlay.hidden = true;
+      this.els.pauseOverlay.hidden = false;
+    },
+
+    showEnd(won, game) {
+      this.els.startOverlay.hidden = true;
+      this.els.pauseOverlay.hidden = true;
+      this.els.endOverlay.hidden = false;
+
+      const eyebrow = this.els.endEyebrow;
+      eyebrow.classList.remove('bad', 'good');
+      eyebrow.classList.add(won ? 'good' : 'bad');
+      eyebrow.innerHTML = '<i></i> ' + (won ? 'ОПЕРАЦИЯ ЗАВЕРШЕНА' : 'СВЯЗЬ С МАТКОЙ ПОТЕРЯНА');
+
+      this.els.endTitle.textContent = won ? 'Улей выстоял' : 'Матка пала';
+      this.els.endTitle.style.color = won ? '#e9fff9' : '#ffd7de';
+      this.els.endText.textContent = won
+        ? 'Все ' + CFG.WAVES.length + ' волн роя отбиты. Ядро стабильно, сектор 7 удержан.'
+        : 'Рой прорвался к ядру. Соберите больше кристаллов и укрепите периметр в следующий раз.';
+
+      this.els.endWaves.textContent = game.stats.wavesCleared + ' / ' + CFG.WAVES.length;
+      this.els.endKills.textContent = game.stats.kills;
+      this.els.endCollected.textContent = game.stats.collected;
+      this.els.endScore.textContent = game.stats.score;
+      this.els.endTime.textContent = U.formatTime(game.getTimeSeconds());
+      this.els.endDeaths.textContent = 'Потерь танка: ' + game.stats.deaths;
+
+      this.update(game, true);
+    },
+
+    toast(text, kind) {
+      if (!this.els.toasts) return;
+      const el = document.createElement('div');
+      el.className = 'toast' + (kind === 'bad' ? ' is-bad' : kind === 'good' ? ' is-good' : '');
+      el.textContent = text;
+      this.els.toasts.appendChild(el);
+
+      while (this.els.toasts.children.length > 4) {
+        this.els.toasts.firstElementChild.remove();
+      }
+      const timer = setTimeout(() => {
+        el.classList.add('is-out');
+        setTimeout(() => el.remove(), 300);
+      }, 2300);
+      this._toastTimers.push(timer);
+      if (this._toastTimers.length > 20) this._toastTimers.shift();
+    },
+
+    flashDamage(isBase) {
+      const el = this.els.damageFlash;
+      if (!el) return;
+      el.classList.remove('is-active');
+      el.classList.toggle('is-base', !!isBase);
+      // Перезапуск анимации.
+      void el.offsetWidth;
+      el.classList.add('is-active');
+    },
+
+    _setText(el, value) {
+      if (!el) return;
+      if (el.textContent !== String(value)) el.textContent = value;
+    },
+
+    _setWidth(el, ratio) {
+      if (!el) return;
+      const value = Math.max(0, Math.min(100, ratio * 100)).toFixed(1) + '%';
+      if (el.style.width !== value) el.style.width = value;
+    },
+
+    update(game, force) {
+      if (!this.els.hpFill) return;
+      const now = performance.now();
+      if (!force && now - this._lastUpdate < 70) return;
+      this._lastUpdate = now;
+
+      const p = game.player;
+      const b = game.base;
+      this._setText(this.els.hpValue, Math.max(0, Math.ceil(p.hp)) + ' / ' + Math.round(p.maxHp));
+      this._setWidth(this.els.hpFill, p.hp / p.maxHp);
+      this._setText(this.els.baseValue, Math.max(0, Math.ceil(b.hp)) + ' / ' + Math.round(b.maxHp));
+      this._setWidth(this.els.baseFill, b.hp / b.maxHp);
+      this._setText(this.els.resValue, game.resources);
+      if (this.els.hpReadout) this.els.hpReadout.classList.toggle('is-critical', p.hp / p.maxHp < 0.3);
+      if (this.els.baseReadout) this.els.baseReadout.classList.toggle('is-critical', b.hp / b.maxHp < 0.3);
+
+      // Фаза и волна.
+      let waveValue = (game.waveIndex + 1) + ' / ' + CFG.WAVES.length;
+      let waveSub = 'подготовка';
+      if (game.phase === 'menu') {
+        waveValue = '0 / ' + CFG.WAVES.length;
+        waveSub = 'ожидание';
+      } else if (game.phase === 'prep') {
+        waveSub = 'через ' + U.formatTime(game.waveTimer / 60);
+      } else if (game.phase === 'wave') {
+        waveSub = 'врагов: ' + game.getEnemiesLeft();
+      } else if (game.phase === 'cleared') {
+        waveSub = 'волна отбита';
+      } else if (game.phase === 'won') {
+        waveValue = CFG.WAVES.length + ' / ' + CFG.WAVES.length;
+        waveSub = 'сектор удержан';
+      } else if (game.phase === 'lost') {
+        waveSub = 'матка потеряна';
+      } else if (game.phase === 'menu') {
+        waveSub = 'ожидание';
+      }
+      this._setText(this.els.waveValue, waveValue);
+      this._setText(this.els.waveSub, waveSub);
+      this._setText(this.els.resSub, game.getEnemiesLeft() && game.phase === 'wave'
+        ? 'волна ' + (game.waveIndex + 1)
+        : 'кристаллы');
+
+      // Карточки построек.
+      document.querySelectorAll('.build-card').forEach((card) => {
+        const key = card.dataset.build;
+        const def = CFG.BUILD[key];
+        const limited = key === 'drone' && game.countDrones() >= CFG.DRONE_LIMIT;
+        const noMoney = game.resources < def.cost;
+        card.classList.toggle('is-disabled', limited || noMoney);
+        card.classList.toggle('is-selected', game.selectedBuild === key);
+        card.setAttribute('aria-pressed', game.selectedBuild === key ? 'true' : 'false');
+      });
+      if (this.els.droneCount) {
+        this._setText(this.els.droneCount, 'прикрытие · ' + game.countDrones() + '/' + CFG.DRONE_LIMIT);
+      }
+
+      // Улучшения.
+      const lvlD = game.upgrades.damage;
+      const lvlA = game.upgrades.armor;
+      const lvlS = game.upgrades.speed;
+      this._updateUpgrade('damage', lvlD, this.els.damageLevel, this.els.damageCost, game, 'ур. ' + (lvlD + 1) + ' · ' + (CFG.PLAYER.damage + lvlD * 4) + ' урон');
+      this._updateUpgrade('armor', lvlA, this.els.armorLevel, this.els.armorCost, game, 'ур. ' + (lvlA + 1) + ' · ' + (CFG.PLAYER.hp + lvlA * 22) + ' HP');
+      this._updateUpgrade('speed', lvlS, this.els.speedLevel, this.els.speedCost, game, 'ур. ' + (lvlS + 1) + ' · ' + (CFG.PLAYER.speed + lvlS * 0.18).toFixed(2));
+
+      // Кнопки.
+      if (this.els.pauseBtn) {
+        const disabled = game.phase === 'menu' || game.phase === 'won' || game.phase === 'lost';
+        this.els.pauseBtn.disabled = disabled;
+        this.els.pauseBtn.style.opacity = disabled ? '0.35' : '';
+        this.els.pauseBtn.setAttribute('aria-label', game.paused ? 'Продолжить' : 'Пауза');
+      }
+      if (this.els.soundBtn) {
+        this.els.soundBtn.classList.toggle('is-muted', TH.Audio.muted);
+      }
+    },
+
+    _updateUpgrade(key, level, levelEl, costEl, game, levelText) {
+      const def = CFG.UPGRADES[key];
+      const max = level >= def.costs.length;
+      this._setText(levelEl, max ? 'макс · ' + (level + 1) + ' ур.' : levelText);
+      if (costEl) {
+        if (max) {
+          costEl.innerHTML = 'MAX';
+          costEl.classList.add('is-max');
+        } else {
+          costEl.innerHTML = '<i class="crystal"></i>' + def.costs[level];
+          costEl.classList.remove('is-max');
+        }
+      }
+      const card = document.querySelector('.upgrade-card[data-upgrade="' + key + '"]');
+      if (card) {
+        card.classList.toggle('is-max', max);
+        card.classList.toggle('is-disabled', !max && game.resources < def.costs[level]);
+        card.classList.toggle('is-selected', false);
+      }
+    }
+  };
+
+  TH.UI = UI;
+})(window.TH);
