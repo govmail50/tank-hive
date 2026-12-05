@@ -59,6 +59,8 @@
       this.els.startBtn.addEventListener('click', () => {
         TH.Audio.init();
         TH.Audio.play('click');
+        // На телефоне сразу разворачиваем игру на весь экран (нужен жест пользователя).
+        if (game.touchMode && TH.Mobile && TH.Mobile.requestFullscreen) TH.Mobile.requestFullscreen();
         this.hideOverlays();
         game.start();
       });
@@ -128,6 +130,26 @@
         card.classList.toggle('is-selected', active);
         card.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
+    },
+
+    /** Переключить подсказки интерфейса между мышью и сенсором. */
+    setInputMode(touch) {
+      const root = document.documentElement;
+      root.classList.toggle('mode-touch', !!touch);
+      root.classList.toggle('mode-mouse', !touch);
+      const canvas = document.getElementById('game');
+      if (canvas) canvas.style.cursor = touch ? 'default' : '';
+      const hint = document.getElementById('autoHint');
+      if (hint) hint.hidden = !touch;
+      this.setAutoAim(this.game ? this.game.autoAim : false);
+    },
+
+    /** Индикатор автоогня в HUD. */
+    setAutoAim(on) {
+      const badge = document.getElementById('autoBadge');
+      if (!badge) return;
+      badge.classList.toggle('is-on', !!on);
+      badge.textContent = on ? 'АВТООГОНЬ' : 'РУЧНОЙ ОГОНЬ';
     },
 
     hideOverlays() {

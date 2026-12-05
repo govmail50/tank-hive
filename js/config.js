@@ -41,6 +41,18 @@ TH.CFG = {
   BUILD_RADIUS_BASE: 8.5,     // в клетках — вокруг матки
   DRONE_LIMIT: 4,
 
+  /* Сенсорное управление (Android / планшеты). */
+  TOUCH: {
+    aimRange: 470,            // радиус автоприцела, px
+    aimTurn: 0.52,            // скорость доводки башни, рад/тик
+    buildDistance: 2.1,       // в клетках — куда ставится постройка
+    buildAngles: [0, -0.55, 0.55, -1.1, 1.1],
+    buildDistances: [2.1, 2.9, 1.7],
+    salvageRadius: 3.4,       // в клетках — радиус поиска своей постройки для сноса
+    deadZone: 0.14,
+    haptics: true
+  },
+
   BUILD: {
     turret: {
       name: 'Турель',

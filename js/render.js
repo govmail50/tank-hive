@@ -373,21 +373,24 @@
     }
 
     _drawBuildZones(game) {
-      if (!game.isActive() || !game.mouse.inside || !game.selectedBuild) return;
+      if (!game.isActive() || !game.selectedBuild) return;
       const ctx = this.ctx;
       ctx.save();
       ctx.setLineDash([4, 9]);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(95, 231, 255, 0.13)';
-      if (game.player.alive) {
+      // Подсветка зоны строительства: на ПК — у курсора, на телефоне — всегда.
+      if (game.mouse.inside || game.touchMode) {
+        ctx.strokeStyle = 'rgba(95, 231, 255, 0.13)';
+        if (game.player.alive) {
+          ctx.beginPath();
+          ctx.arc(game.player.x, game.player.y, CFG.BUILD_RADIUS * TILE, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255, 178, 74, 0.1)';
         ctx.beginPath();
-        ctx.arc(game.player.x, game.player.y, CFG.BUILD_RADIUS * TILE, 0, Math.PI * 2);
+        ctx.arc(game.base.x, game.base.y, CFG.BUILD_RADIUS_BASE * TILE, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.strokeStyle = 'rgba(255, 178, 74, 0.1)';
-      ctx.beginPath();
-      ctx.arc(game.base.x, game.base.y, CFG.BUILD_RADIUS_BASE * TILE, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -942,7 +945,6 @@
       const def = CFG.BUILD[preview.selected];
       const ok = preview.valid;
       const color = preview.salvage ? '#ffb45e' : ok ? '#66f7c2' : '#ff4d6d';
-
       ctx.save();
       ctx.globalAlpha = 0.22;
       ctx.fillStyle = color;
@@ -994,7 +996,12 @@
     }
 
     _drawCrosshair(game) {
-      if (!game.mouse.inside || game.phase === 'menu') return;
+      if (game.phase === 'menu') return;
+      if (game.touchMode) {
+        this._drawAutoAim(game);
+        return;
+      }
+      if (!game.mouse.inside) return;
       const ctx = this.ctx;
       const x = game.mouse.x;
       const y = game.mouse.y;
@@ -1014,6 +1021,46 @@
       ctx.stroke();
       ctx.fillStyle = 'rgba(255,220,160,0.85)';
       ctx.fillRect(x - 1, y - 1, 2, 2);
+      ctx.restore();
+    }
+
+    /** В сенсорном режиме вместо курсора — маркер автоприцела. */
+    _drawAutoAim(game) {
+      const p = game.player;
+      if (!p.alive) return;
+      const t = game.autoTarget;
+      const ctx = this.ctx;
+      const time = this.time;
+      ctx.save();
+      if (t) {
+        const size = U.clamp(t.r + 7, 13, 34);
+        ctx.strokeStyle = t.boss ? 'rgba(255,110,140,0.9)' : 'rgba(255,190,110,0.9)';
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2 + Math.PI / 4;
+          const cx = t.x + Math.cos(a) * size;
+          const cy = t.y + Math.sin(a) * size;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx - Math.cos(a) * 5, cy - Math.sin(a) * 5);
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx - Math.sin(a + Math.PI / 2) * 4, cy + Math.cos(a + Math.PI / 2) * 4);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.35 + Math.sin(time * 0.006) * 0.12;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, size + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Нет целей — тихий индикатор готовности орудия.
+        const alpha = 0.12 + Math.sin(time * 0.003) * 0.05;
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#ffd08a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 34, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

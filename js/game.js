@@ -20,6 +20,17 @@
       this.keys = {};
       this.selectedBuild = 'turret';
       this.seed = (Math.random() * 0x7fffffff) | 0;
+
+      // Ввод: мышь/клавиатура (ПК) или экранный джойстик (телефон).
+      this.touchMode = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(pointer: coarse)').matches
+        : false;
+      this.touchMove = { x: 0, y: 0 };
+      this.autoFire = false;
+      this.autoAim = false;
+      this.fireHeld = false;
+      this.autoTarget = null;
+
       this.reset(this.seed);
       this._bindInput();
     }
@@ -36,6 +47,9 @@
       this.phase = 'menu';
       this.paused = false;
       this.mouse.down = false;
+      this.fireHeld = false;
+      this.touchMove = { x: 0, y: 0 };
+      this.autoTarget = null;
       this.keys = {};
       this.resources = CFG.ECONOMY.startResources;
       this.waveIndex = 0;
@@ -143,9 +157,11 @@
       });
       canvas.addEventListener('mousedown', (e) => {
         if (!this.isActive()) return;
+        // На устройстве с сенсором настоящая мышь возвращает привычное управление.
+        if (this.touchMode && e.pointerType === 'mouse') this.setInputMode('mouse');
         if (e.button === 0) {
           this.mouse.down = true;
-          this._tryPlayerShot();
+          this.setFireHeld(true, true);
         } else if (e.button === 2) {
           const p = toWorld(e);
           this.tryPlaceOrSalvage(p.x, p.y);
@@ -153,7 +169,10 @@
       });
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       window.addEventListener('mouseup', (e) => {
-        if (e.button === 0) this.mouse.down = false;
+        if (e.button === 0) {
+          this.mouse.down = false;
+          this.setFireHeld(false, false);
+        }
       });
 
       window.addEventListener('keydown', (e) => {
@@ -174,10 +193,9 @@
             this.togglePause();
           }
         }
-        if (code === 'KeyM') {
-          const muted = TH.Audio.toggle();
-          if (TH.UI) TH.UI.setMuted(muted);
-        }
+        if (code === 'KeyM') this.toggleSound();
+        if (code === 'KeyT') this.setInputMode(this.touchMode ? 'mouse' : 'touch');
+        if (code === 'KeyF') this.setAutoAim(!this.autoAim);
       });
       window.addEventListener('keyup', (e) => {
         this.keys[e.code] = false;
@@ -185,6 +203,9 @@
       window.addEventListener('blur', () => {
         this.keys = {};
         this.mouse.down = false;
+        this.fireHeld = false;
+        this.touchMove = { x: 0, y: 0 };
+        if (TH.Mobile) TH.Mobile.reset();
         if (this.isActive()) this.setPaused(true);
       });
       document.addEventListener('visibilitychange', () => {
@@ -216,6 +237,203 @@
     _tryPlayerShot() {
       if (!this.player.alive || !this.isActive()) return;
       if (this.player.fireCd <= 0) this.playerShoot();
+    }
+
+    /**
+     * Переключить способ управления.
+     * 'touch' — экранный джойстик и автоприцел, 'mouse' — мышь и клавиатура.
+     */
+    setInputMode(mode) {
+      const touch = mode === 'touch';
+      if (this.touchMode === touch) return;
+      this.touchMode = touch;
+      this.touchMove = { x: 0, y: 0 };
+      this.autoTarget = null;
+      this.setAutoAim(touch);
+      if (TH.Mobile && TH.Mobile.syncMode) TH.Mobile.syncMode(touch);
+      if (TH.UI && TH.UI.setInputMode) TH.UI.setInputMode(touch);
+      TH.Audio.play('click');
+      this.toast(touch
+        ? 'Сенсорное управление: джойстик, автоприцел и кнопки'
+        : 'Управление мышью: WASD, ЛКМ — огонь, ПКМ — постройка', 'info');
+    }
+
+    /** Огонь на удержание: мышь/тапаемая кнопка/пробел. */
+    setFireHeld(value, shotNow) {
+      this.fireHeld = !!value;
+      if (this.fireHeld && shotNow) this._tryPlayerShot();
+    }
+
+    /**
+     * Сверхрежим автоприцела и автоогня.
+     * Включён всегда на телефоне; на ПК — по кнопке «F».
+     */
+    setAutoAim(value) {
+      this.autoAim = !!value;
+      if (TH.UI && TH.UI.setAutoAim) TH.UI.setAutoAim(this.autoAim);
+    }
+
+    /** Значения джойстика из сенсорного слоя (−1…1). */
+    setStick(x, y) {
+      if (!this.touchMode) return;
+      const dead = CFG.TOUCH.deadZone;
+      let sx = x;
+      let sy = y;
+      const len = Math.hypot(sx, sy);
+      if (len < dead) {
+        sx = 0;
+        sy = 0;
+      } else {
+        // Сжимаем «мёртвую зону», чтобы аналог оставался плавным.
+        const k = (len - dead) / (1 - dead) / len;
+        sx *= k;
+        sy *= k;
+      }
+      this.touchMove.x = sx;
+      this.touchMove.y = sy;
+    }
+
+    getMoveVector() {
+      let mx = 0;
+      let my = 0;
+      if (this.keys.KeyW || this.keys.ArrowUp) my -= 1;
+      if (this.keys.KeyS || this.keys.ArrowDown) my += 1;
+      if (this.keys.KeyA || this.keys.ArrowLeft) mx -= 1;
+      if (this.keys.KeyD || this.keys.ArrowRight) mx += 1;
+      if (this.touchMode) {
+        mx += this.touchMove.x;
+        my += this.touchMove.y;
+      }
+      return { x: mx, y: my };
+    }
+
+    _pickTouchTarget() {
+      const p = this.player;
+      const range = CFG.TOUCH.aimRange;
+      const priority = new Set([this.base]);
+      for (const e of this.entities) {
+        if (e.alive && (e.type === 'wall' || e.type === 'turret' || e.type === 'drone')) priority.add(e);
+      }
+      let best = null;
+      let bestScore = Infinity;
+      let fallback = null;
+      let fallbackScore = Infinity;
+      for (const e of this.entities) {
+        if (!e.alive || e.type !== 'enemy' || e.spawnFade > 0) continue;
+        const d = U.dist(p.x, p.y, e.x, e.y);
+        if (d > range) continue;
+        // Лёгкость цели и близость: сначала то, что почти достреливается.
+        const score = d * 0.6 + e.hp * 0.55 + (e.boss ? 60 : 0);
+        if (!this._clearShot(p.x, p.y, e.x, e.y, priority)) {
+          // Дальний враг за стеной: цель запасная, но лучше, чем ничего.
+          if (score < fallbackScore) {
+            fallbackScore = score;
+            fallback = e;
+          }
+          continue;
+        }
+        if (score < bestScore) {
+          bestScore = score;
+          best = e;
+        }
+      }
+      return best || fallback;
+    }
+
+    /** Не пытаемся стрелять сквозь свою же стену или турель. */
+    _clearShot(x1, y1, x2, y2, priority) {
+      if (!this.map.losClear(x1, y1, x2, y2, false)) return false;
+      for (const e of this.entities) {
+        if (!e.alive || !priority.has(e)) continue;
+        // Сам танк — начало луча, он цель не перекрывает.
+        if (e === this.player) continue;
+        const rr = e.r + 3;
+        if (U.segmentCircle(x1, y1, x2, y2, e.x, e.y, rr)) return false;
+      }
+      return true;
+    }
+
+    /** Следующая свободная клетка для постройки перед танком (сенсорный режим). */
+    findTouchBuildSpot(key) {
+      const p = this.player;
+      const baseAngle = p.bodyAngle;
+      const pcx = Math.floor(p.x / TILE);
+      const pcy = Math.floor(p.y / TILE);
+      for (const dist of CFG.TOUCH.buildDistances) {
+        for (const a of CFG.TOUCH.buildAngles) {
+          const ang = baseAngle + a;
+          const tx = Math.round(p.x / TILE + Math.cos(ang) * dist);
+          const ty = Math.round(p.y / TILE + Math.sin(ang) * dist);
+          if (tx === pcx && ty === pcy) continue;
+          if (this.canPlaceAt(tx, ty, key).ok) return { tx, ty };
+        }
+      }
+      return null;
+    }
+
+    /** Кнопка постройки: в сенсорном режиме — сразу ставит перед танком. */
+    buildAction(key) {
+      if (!this.isActive()) return;
+      const def = CFG.BUILD[key];
+      if (!def) return;
+      if (!this.touchMode) {
+        this.selectBuild(key);
+        return;
+      }
+      if (!this.player.alive) {
+        this.toast('Танк восстановится через ' + Math.ceil(this.player.respawnTimer / 60) + ' с', 'bad');
+        TH.Audio.play('error');
+        return;
+      }
+      if (key === 'drone' && this.countDrones() >= CFG.DRONE_LIMIT) {
+        this.toast('Лимит мини-танков: ' + CFG.DRONE_LIMIT, 'bad');
+        TH.Audio.play('error');
+        return;
+      }
+      if (this.resources < def.cost) {
+        this.toast('Нужно ' + def.cost + ' ресурса', 'bad');
+        TH.Audio.play('error');
+        return;
+      }
+      const spot = this.findTouchBuildSpot(key);
+      if (!spot) {
+        this.toast('Рядом нет свободного места — сдвиньтесь', 'bad');
+        TH.Audio.play('error');
+        return;
+      }
+      this.placeBuilding(key, spot.tx, spot.ty);
+    }
+
+    /** Кнопка сноса: ближайшая своя турель/стена рядом с танком. */
+    salvageAction() {
+      if (!this.isActive() || !this.player.alive) return;
+      const p = this.player;
+      const radius = CFG.TOUCH.salvageRadius * TILE;
+      let best = null;
+      let bestD = radius * radius;
+      for (const e of this.entities) {
+        if (!e.alive || e.team !== 'player') continue;
+        if (e.type !== 'turret' && e.type !== 'wall') continue;
+        const d2 = U.dist2(p.x, p.y, e.x, e.y);
+        if (d2 <= bestD) {
+          bestD = d2;
+          best = e;
+        }
+      }
+      if (!best) {
+        this.toast('Рядом нет турелей или барьеров для сноса', 'info');
+        TH.Audio.play('error');
+        return;
+      }
+      this.salvage(best);
+    }
+
+    /** Пауза/звук для экранных кнопок. */
+    toggleSound() {
+      TH.Audio.init();
+      const muted = TH.Audio.toggle();
+      if (TH.UI) TH.UI.setMuted(muted);
+      return muted;
     }
 
     /* ------------------------------------------------------------------ */
@@ -320,30 +538,41 @@
       if (p.invuln > 0) p.invuln--;
       if (p.hitFlash > 0) p.hitFlash--;
 
-      let mx = 0;
-      let my = 0;
-      if (this.keys.KeyW || this.keys.ArrowUp) my -= 1;
-      if (this.keys.KeyS || this.keys.ArrowDown) my += 1;
-      if (this.keys.KeyA || this.keys.ArrowLeft) mx -= 1;
-      if (this.keys.KeyD || this.keys.ArrowRight) mx += 1;
-      const moving = mx !== 0 || my !== 0;
+      const move = this.getMoveVector();
+      const rawLen = Math.hypot(move.x, move.y);
+      const moving = rawLen > 0.001;
       p.moving = moving;
       if (moving) {
-        const n = U.norm(mx, my);
-        const speed = CFG.PLAYER.speed + this.upgrades.speed * 0.18;
+        // Аналоговый джойстик масштабирует скорость, клавиатура даёт полную.
+        const intensity = Math.min(1, rawLen);
+        const n = U.norm(move.x, move.y);
+        const speed = (CFG.PLAYER.speed + this.upgrades.speed * 0.18) * intensity;
         this.moveEntity(p, n.x * speed, n.y * speed);
         p.bodyAngle = U.rotateTowards(p.bodyAngle, Math.atan2(n.y, n.x), 0.32);
         p.tread += speed;
       }
 
-      if (this.mouse.inside) {
+      this.autoTarget = null;
+      if (this.touchMode) {
+        // На телефоне башня сама ищет цель в радиусе автоприцела.
+        this.autoTarget = this._pickTouchTarget();
+        if (this.autoTarget) {
+          const targetAngle = U.angleTo(p.x, p.y, this.autoTarget.x, this.autoTarget.y);
+          p.turretAngle = U.rotateTowards(p.turretAngle, targetAngle, CFG.TOUCH.aimTurn);
+        } else if (moving) {
+          p.turretAngle = U.rotateTowards(p.turretAngle, p.bodyAngle, 0.22);
+        }
+      } else if (this.mouse.inside) {
         const targetAngle = U.angleTo(p.x, p.y, this.mouse.x, this.mouse.y);
         p.turretAngle = U.rotateTowards(p.turretAngle, targetAngle, 0.46);
       } else if (moving) {
         p.turretAngle = U.rotateTowards(p.turretAngle, p.bodyAngle, 0.18);
       }
 
-      const wantsFire = this.mouse.down || this.keys.Space;
+      const aligned = this.autoTarget && Math.abs(U.angleDiff(p.turretAngle,
+        U.angleTo(p.x, p.y, this.autoTarget.x, this.autoTarget.y))) < 0.24;
+      const wantsFire = this.mouse.down || this.keys.Space || this.fireHeld ||
+        (this.autoAim && aligned);
       if (wantsFire && p.fireCd <= 0) this.playerShoot();
 
       if (p.collectCd <= 0) {
@@ -415,7 +644,11 @@
       p.invuln = 150;
       p.fireCd = 0;
       p.bodyAngle = -Math.PI / 2;
-      p.turretAngle = this.mouse.inside ? U.angleTo(p.x, p.y, this.mouse.x, this.mouse.y) : -Math.PI / 2;
+      if (this.touchMode) {
+        p.turretAngle = -Math.PI / 2;
+      } else {
+        p.turretAngle = this.mouse.inside ? U.angleTo(p.x, p.y, this.mouse.x, this.mouse.y) : -Math.PI / 2;
+      }
       this.ring(p.x, p.y, '#ffe0a3', 46, 26, 2);
       this.toast('Танк восстановлен у матки', 'info');
     }
@@ -1306,6 +1539,7 @@
 
     getPreview() {
       if (!this.isActive() || !this.selectedBuild) return null;
+      if (this.touchMode) return this._getTouchPreview();
       const info = this.map.tileAtPixel(this.mouse.x, this.mouse.y);
       if (!info) return null;
       const salvage = this.entities.find(e =>
@@ -1329,6 +1563,43 @@
         valid: check.ok,
         reason: check.reason,
         selected: this.selectedBuild
+      };
+    }
+
+    _getTouchPreview() {
+      const p = this.player;
+      if (!p.alive) return null;
+      const key = this.selectedBuild;
+      const def = CFG.BUILD[key];
+      if (!def) return null;
+      // В сенсорном режиме кнопка сразу ставит постройку перед танком,
+      // поэтому превью показывает именно ту клетку, куда она встанет.
+      const spot = this.findTouchBuildSpot(key);
+      const afford = this.resources >= def.cost;
+      let limited = false;
+      if (key === 'drone') limited = this.countDrones() >= CFG.DRONE_LIMIT;
+      if (!spot) {
+        const tx = Math.round(p.x / TILE + Math.cos(p.bodyAngle) * 2);
+        const ty = Math.round(p.y / TILE + Math.sin(p.bodyAngle) * 2);
+        return {
+          tx, ty,
+          x: tx * TILE + TILE / 2,
+          y: ty * TILE + TILE / 2,
+          valid: false,
+          reason: 'Нет места',
+          selected: key,
+          touch: true
+        };
+      }
+      return {
+        tx: spot.tx,
+        ty: spot.ty,
+        x: spot.tx * TILE + TILE / 2,
+        y: spot.ty * TILE + TILE / 2,
+        valid: afford && !limited,
+        reason: limited ? 'Лимит дронов' : (afford ? '' : 'Нужно ' + def.cost),
+        selected: key,
+        touch: true
       };
     }
   }

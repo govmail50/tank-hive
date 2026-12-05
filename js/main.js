@@ -40,6 +40,28 @@
 
     TH.UI.init(game);
 
+    // Заглушка, если модуль не загрузился: остальные системы не падают.
+    if (!TH.Mobile) {
+      TH.Mobile = {
+        active: false,
+        isTouchDevice: false,
+        syncMode() {},
+        reset() {},
+        requestFullscreen() {},
+        init() {}
+      };
+    }
+    // Сенсорный слой: джойстик, экранные кнопки, полный экран.
+    try {
+      TH.Mobile.init(game);
+    } catch (e) {
+      // Без сенсорного слоя игра остаётся рабочей мышью/клавиатурой.
+      if (window.console) console.error('Touch layer failed:', e);
+      TH.Mobile.active = false;
+    }
+    TH.Mobile.syncMode(game.touchMode);
+    TH.UI.setInputMode(game.touchMode);
+
     let last = performance.now();
     let acc = 0;
     const STEP = TH.CFG.STEP;
