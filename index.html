@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#050a12">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Танковый Улей — Tank Hive</title>
-  <meta name="description" content="2D-аркада в браузере: один танк, экономика кристаллов, турели и восемь волн роя. Starcraft × Танчики.">
+  <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники и восемь волн роя.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1>Танковый Улей</h1>
-          <p>Starcraft × Танчики · сектор&nbsp;7</p>
+          <p>Один танк. Одна матка. Восемь волн роя.</p>
         </div>
       </div>
 
@@ -91,6 +91,7 @@
 
         <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
         <div class="auto-badge" id="autoBadge">АВТООГОНЬ</div>
+        <div class="mod-badge" id="modBadge" hidden>ТУРЕЛИ ×2</div>
         <div class="toasts" id="toasts" aria-live="polite"></div>
 
         <!-- Экранное управление для телефонов и планшетов -->
@@ -105,14 +106,16 @@
           </div>
 
           <div class="tc-actions" id="touchActions">
-            <button class="tc-btn tc-small tc-auto" id="tcAuto" type="button" aria-label="Автоогонь" aria-pressed="true">
-              <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="4" fill="currentColor"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-              <span>Авто</span>
-            </button>
-            <button class="tc-btn tc-fire" id="tcFire" type="button" aria-label="Огонь">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>
-              <span>Огонь</span>
-            </button>
+            <div class="tc-row tc-main">
+              <button class="tc-btn tc-small tc-auto" id="tcAuto" type="button" aria-label="Автоогонь" aria-pressed="true">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="4" fill="currentColor"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+                <span>Авто</span>
+              </button>
+              <button class="tc-btn tc-fire" id="tcFire" type="button" aria-label="Огонь">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>
+                <span>Огонь</span>
+              </button>
+            </div>
             <div class="tc-row">
               <button class="tc-btn" data-tc-build="turret" type="button" aria-label="Турель">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5l9 5v13l-9 5-9-5V10Z" fill="rgba(95,233,255,.08)" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="17" r="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 17h9v3h-9z" fill="currentColor"/></svg>
@@ -142,6 +145,16 @@
               </button>
             </div>
             <div class="tc-row">
+              <button class="tc-btn tc-small" id="tcCollector" type="button" aria-label="Вызвать сборщик">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6l10 14-10 6-10-6Z" fill="rgba(126,240,200,.1)" stroke="currentColor" stroke-width="1.5"/><path d="M16 11l2.4 3-2.4 2-2.4-2Z" fill="currentColor"/><path d="M13 17h7v2h-7z" fill="currentColor"/></svg>
+                <span>Сборщик</span>
+              </button>
+              <button class="tc-btn tc-small" id="tcRepair" type="button" aria-label="Вызвать ремонтник">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5l9 4v8c0 6-4 10-9 11-5-1-9-5-9-11V9Z" fill="rgba(255,209,102,.1)" stroke="currentColor" stroke-width="1.5"/><path d="M16 11v10M11 16h10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+                <span>Ремонт</span>
+              </button>
+            </div>
+            <div class="tc-row">
               <button class="tc-btn tc-small tc-util" id="tcSalvage" type="button" aria-label="Снести постройку">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 27h18" stroke="currentColor" stroke-width="1.8" opacity=".5"/></svg>
                 <span>Снос</span>
@@ -167,7 +180,7 @@
             <div class="brief-grid">
               <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним</span></div>
               <div class="brief-item"><b>02</b><span>Ставьте <em>турели</em> и барьеры за ресурс</span></div>
-              <div class="brief-item"><b>03</b><span>Улучшайте <em>урон</em>, броню и ход</span></div>
+              <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат двойной выстрел</span></div>
               <div class="brief-item"><b>04</b><span>Переживите <em>8 волн</em>. Матка — ваша жизнь</span></div>
             </div>
 
@@ -176,12 +189,13 @@
               <span><kbd>ЛКМ</kbd> огонь</span>
               <span><kbd>ПКМ</kbd> строить / снос</span>
               <span><kbd>1–3</kbd> постройки</span>
+              <span><kbd>7–8</kbd> ремонтник / сборщик</span>
               <span><kbd>4–6</kbd> улучшения</span>
             </div>
             <div class="control-chips chips-touch">
               <span><b class="chip-dot"></b> джойстик — движение</span>
               <span><b class="chip-dot"></b> автоприцел и автоогонь</span>
-              <span><b class="chip-dot"></b> кнопки справа — постройка и улучшения</span>
+              <span><b class="chip-dot"></b> сборщик, ремонтник и постройки — справа</span>
             </div>
 
             <button class="primary-btn" id="startBtn" type="button">
@@ -235,7 +249,7 @@
 
     <footer class="dock">
       <div class="dock-group">
-        <div class="dock-heading"><span>Постройки</span><small>ПКМ — установить</small></div>
+        <div class="dock-heading"><span>Постройки</span><small>ПКМ — установить · 7/8 — вызов</small></div>
         <div class="cards">
           <button class="card build-card is-selected" data-build="turret" type="button" aria-pressed="true">
             <span class="hotkey">1</span>
@@ -262,6 +276,24 @@
             </span>
             <span class="card-body"><span class="card-name">Мини-танк</span><span class="card-desc" id="droneCount">прикрытие · 0/4</span></span>
             <span class="card-cost"><i class="crystal"></i>20</span>
+          </button>
+
+          <button class="card build-card" data-build="collector" type="button" aria-pressed="false">
+            <span class="hotkey">8</span>
+            <span class="card-icon icon-collector" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 6l10 14-10 6-10-6Z" fill="rgba(126,240,200,.1)" stroke="currentColor" stroke-width="1.3"/><path d="M13 15h7v3h-7z" fill="currentColor"/><path d="M16 11l2.4 3-2.4 2-2.4-2Z" fill="currentColor"/><circle cx="16" cy="17" r="2.2" fill="currentColor"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Сборщик</span><span class="card-desc" id="collectorCount">сам собирает · 0/2</span></span>
+            <span class="card-cost"><i class="crystal"></i>20</span>
+          </button>
+
+          <button class="card build-card" data-build="repair" type="button" aria-pressed="false">
+            <span class="hotkey">7</span>
+            <span class="card-icon icon-repair" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 5l9 4v8c0 6-4 10-9 11-5-1-9-5-9-11V9Z" fill="rgba(255,209,102,.1)" stroke="currentColor" stroke-width="1.3"/><path d="M16 11v10M11 16h10" stroke="currentColor" stroke-width="2"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Ремонтник</span><span class="card-desc" id="repairCount">матка и барьеры · 0/2</span></span>
+            <span class="card-cost"><i class="crystal"></i>25</span>
           </button>
         </div>
       </div>
@@ -305,7 +337,7 @@
       <span><b>WASD</b> / стрелки — движение</span>
       <span><b>ЛКМ</b> — огонь по курсору</span>
       <span><b>ПКМ</b> — поставить выбранное · по своей турели/стене — снос</span>
-      <span><b>Пробел</b> — огонь · <b>M</b> — звук · <b>T</b> — сенсорное управление</span>
+      <span><b>Пробел</b> — огонь · <b>7</b> — ремонтник · <b>8</b> — сборщик · <b>M</b> — звук · <b>T</b> — сенсор</span>
     </div>
   </div>
 

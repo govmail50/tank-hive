@@ -676,6 +676,7 @@ kbd {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
+.dock-group:first-child .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 .card {
   position: relative;
@@ -754,6 +755,51 @@ kbd {
 .build-card[data-build="turret"] .card-icon { color: var(--cyan); }
 .build-card[data-build="wall"] .card-icon { color: var(--amber); }
 .build-card[data-build="drone"] .card-icon { color: var(--green); }
+.build-card[data-build="collector"] .card-icon { color: #5ff0ff; }
+.build-card[data-build="repair"] .card-icon { color: #ffd166; }
+
+/* Пять карточек построек: чуть плотнее, чтобы влезли в один ряд. */
+.dock-group:first-child { flex: 1.7; }
+.dock-group:first-child .cards { gap: 4px; }
+.dock-group:first-child .card { grid-template-columns: 22px minmax(0, 1fr); padding: 6px 6px 5px; }
+.dock-group:first-child .card-cost { grid-column: 1 / -1; justify-self: start; }
+.dock-group:first-child .card-icon { width: 22px; height: 22px; }
+.dock-group:first-child .card-desc { font-size: 9px; }
+
+/* Бейдж модификатора турелей. */
+.mod-badge {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 21;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mod-color, #ffd166);
+  background: rgba(28, 20, 4, 0.68);
+  border: 1px solid color-mix(in srgb, var(--mod-color, #ffd166) 45%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.mod-badge:not([hidden]) { display: inline-flex; }
+.mod-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
+}
+.mod-badge.is-pulse { animation: modPulse 0.9s ease-out 2; }
+@keyframes modPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 currentColor; }
+  40% { transform: scale(1.08); box-shadow: 0 0 18px 2px currentColor; }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
 .upgrade-card .card-icon { color: #d4c1ff; }
 .upgrade-card[data-upgrade="speed"] .card-icon { color: var(--amber); }
 
@@ -1059,6 +1105,7 @@ kbd {
   gap: 6px;
   pointer-events: auto;
 }
+.tc-main { align-items: center; justify-content: flex-end; }
 .tc-btn {
   --tc-size: calc(var(--tc-base, 40px) * 2.3);
   position: relative;
@@ -1254,7 +1301,32 @@ kbd {
   .icon-btn { width: 36px; height: 36px; }
 }
 
-/* Альбомная ориентация телефона: место дорого. */
+/* Полноэкранный режим: держим HUD, сцену 4:3 и не растягиваем танк. */
+.app:fullscreen,
+.app:-webkit-full-screen {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+}
+.stage:fullscreen,
+.stage:-webkit-full-screen {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 133.333vh) !important;
+  height: min(75vw, 100vh) !important;
+  max-width: none;
+  max-height: none;
+  border: 0;
+}
+.stage:fullscreen #game,
+.stage:-webkit-full-screen #game {
+  width: 100%;
+  height: 100%;
+}
+
+/* Телефон в альбомной ориентации: 5 рядов кнопок должны влезть по высоте. */
 @media (max-height: 460px) and (pointer: coarse) {
   .brand-text h1 { font-size: 11px; }
   .readout-hp, .readout-base { flex: 0 1 56px; width: 56px; }
@@ -1262,9 +1334,14 @@ kbd {
   .readout-res { flex: 0 0 36px; width: 36px; }
   .readout-res .readout-top b { font-size: 10px; }
   .readout-wave { flex: 0 0 34px; width: 34px; }
+  .stage { --tc-base: 22px; --tc-stick: 104px; }
+  .tc-actions { gap: 3px; right: 8px; bottom: 8px; }
+  .tc-row { gap: 3px; }
+  .tc-stick { left: 8px; bottom: 8px; }
+  .tc-main .tc-btn { --tc-size: calc(var(--tc-base) * 2.15); }
+  .tc-main .tc-fire { --tc-size: calc(var(--tc-base) * 2.8); }
   .tc-btn span { display: none; }
   .tc-fire span { display: block; }
-  .tc-actions { gap: 4px; right: 8px; bottom: 8px; }
-  .tc-row { gap: 4px; }
-  .tc-stick { left: 8px; bottom: 8px; }
+  .tc-empty { display: none; }
 }
+

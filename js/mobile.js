@@ -31,6 +31,8 @@
         building: Array.from(document.querySelectorAll('[data-tc-build]')),
         upgrades: Array.from(document.querySelectorAll('[data-tc-upgrade]')),
         salvage: $('tcSalvage'),
+        collector: $('tcCollector'),
+        repair: $('tcRepair'),
         sound: $('tcSound'),
         autoBtn: $('tcAuto'),
         pause: $('tcPause'),
@@ -223,6 +225,8 @@
       });
 
       this._bindTap(this.els.salvage, () => g.salvageAction());
+      if (this.els.collector) this._bindTap(this.els.collector, () => g.collectorAction());
+      if (this.els.repair) this._bindTap(this.els.repair, () => g.repairAction());
       this._bindTap(this.els.sound, () => {
         const muted = g.toggleSound();
         TH.UI.setMuted(muted);
@@ -335,12 +339,17 @@
     requestFullscreen() {
       const stage = this.els.stage;
       if (!stage || !this.isTouchDevice) return;
-      const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+      // Полный экран на всё приложение: HUD и кнопки остаются на месте.
+      const target = document.querySelector('.app') || stage;
+      const req = target.requestFullscreen || target.webkitRequestFullscreen;
       if (!req) return;
       try {
-        const result = req.call(stage, { navigationUI: 'hide' });
+        const result = req.call(target, { navigationUI: 'hide' });
         if (result && result.then) {
-          result.then(() => this.lockLandscape()).catch(() => { /* запрещено — не беда */ });
+          result.then(() => {
+            this.lockLandscape();
+            this._resize();
+          }).catch(() => { /* запрещено — не беда */ });
         } else {
           this.lockLandscape();
         }
@@ -430,6 +439,15 @@
       if (this.els.autoBtn) {
         this.els.autoBtn.classList.toggle('is-on', !!g.autoAim);
         this.els.autoBtn.setAttribute('aria-pressed', g.autoAim ? 'true' : 'false');
+      }
+      if (this.els.collector) {
+        this.els.collector.classList.toggle('is-disabled',
+          paused || g.resources < CFG.BUILD.collector.cost || g.countCollectors() >= CFG.COLLECTOR_LIMIT);
+      }
+      if (this.els.repair) {
+        this.els.repair.classList.toggle('is-disabled',
+          paused || g.resources < CFG.BUILD.repair.cost || g.countRepairmen() >= CFG.REPAIR_LIMIT);
+        this.els.repair.classList.toggle('is-selected', g.repairNeed && g.repairNeed() > 0);
       }
     }
   };

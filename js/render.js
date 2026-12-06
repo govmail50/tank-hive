@@ -77,16 +77,20 @@
       this._drawBuildZones(game);
       this._drawBase(game);
       this._drawStructures(game);
+      if (game.crate && game.crate.alive) this._drawCrate(game, game.crate);
 
       const units = game.entities.filter(e =>
         e.type === 'player' || e.type === 'drone' || e.type === 'enemy' ||
-        e.type === 'turret' || e.type === 'wall'
+        e.type === 'turret' || e.type === 'wall' ||
+        e.type === 'collector' || e.type === 'repairman'
       );
       units.sort((a, b) => a.y - b.y);
       for (const e of units) {
         if (e.type === 'wall') this._drawWall(game, e);
         else if (e.type === 'turret') this._drawTurret(game, e);
         else if (e.type === 'drone') this._drawDrone(game, e);
+        else if (e.type === 'collector') this._drawCollector(game, e);
+        else if (e.type === 'repairman') this._drawRepairman(game, e);
         else if (e.type === 'player') this._drawPlayer(game, e);
         else if (e.type === 'enemy') this._drawEnemy(game, e);
       }
@@ -636,6 +640,188 @@
       }
       ctx.restore();
       this._healthBar(e.x, e.y - 21, 28, e.hp / e.maxHp, '#6feaff');
+      // Модификатор: жёлтые «рожки» на корпусе турели.
+      if (game.turretMod) this._turretModMark(e, game.turretMod);
+      // Куда стреляет турель — тонкий луч к цели.
+      if (game._turretAim && game._turretAim.has(e)) {
+        const s = game._turretAim.get(e);
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.strokeStyle = game.turretMod ? game.turretMod.color : '#8ef2ff';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 5]);
+        ctx.beginPath();
+        ctx.moveTo(e.x + Math.cos(s) * 20, e.y + Math.sin(s) * 20);
+        ctx.lineTo(e.x + Math.cos(s) * 60, e.y + Math.sin(s) * 60);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    _turretModMark(e, mod) {
+      const ctx = this.ctx;
+      const shots = mod.shots || 2;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = mod.color;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.9;
+      for (let i = 0; i < shots; i++) {
+        const a = -Math.PI / 2 + (i - (shots - 1) / 2) * 0.42;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 9, Math.sin(a) * 9);
+        ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /** Ящик с модификатором турелей. */
+    _drawCrate(game, c) {
+      const ctx = this.ctx;
+      const t = this.time;
+      const pulse = 0.5 + Math.sin(t * 0.006) * 0.5;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      if (c.spawnFade > 0) {
+        const k = 1 - c.spawnFade / 40;
+        ctx.globalAlpha = Math.max(0.15, k);
+        ctx.scale(0.6 + k * 0.4, 0.6 + k * 0.4);
+      }
+      if (c.hitFlash > 0) ctx.globalAlpha = 1;
+      // Аура.
+      ctx.strokeStyle = c.modColor;
+      ctx.globalAlpha *= 0.35 + pulse * 0.35;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 + pulse * 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = c.spawnFade > 0 ? Math.max(0.2, 1 - c.spawnFade / 40) : 1;
+
+      // Тень.
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 9, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flash = c.hitFlash > 0;
+      // Корпус.
+      ctx.fillStyle = flash ? '#ffffff' : '#2b2317';
+      ctx.strokeStyle = c.modColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-13, -13, 26, 26, 3) : ctx.rect(-13, -13, 26, 26);
+      ctx.fill();
+      ctx.stroke();
+      // Светящаяся полоса и «молния».
+      ctx.fillStyle = c.modColor;
+      ctx.globalAlpha *= 0.85;
+      ctx.fillRect(-13, -3, 26, 2);
+      ctx.globalAlpha /= 0.85;
+      ctx.fillStyle = c.modColor;
+      ctx.beginPath();
+      ctx.moveTo(-3, -11);
+      ctx.lineTo(4, -3);
+      ctx.lineTo(-1, -3);
+      ctx.lineTo(3, 3);
+      ctx.lineTo(-4, -2);
+      ctx.lineTo(1, -2);
+      ctx.closePath();
+      ctx.fill();
+      // Уголки.
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-13, -8); ctx.lineTo(-13, -13); ctx.lineTo(-8, -13);
+      ctx.moveTo(13, 8); ctx.lineTo(13, 13); ctx.lineTo(8, 13);
+      ctx.stroke();
+      ctx.restore();
+
+      this._healthBar(c.x, c.y - 22, 30, c.hp / c.maxHp, c.modColor);
+      const ctx2 = this.ctx;
+      ctx2.save();
+      ctx2.fillStyle = c.modColor;
+      ctx2.font = 'bold 7px "Rajdhani", "Segoe UI", sans-serif';
+      ctx2.textAlign = 'center';
+      ctx2.globalAlpha = 0.9;
+      ctx2.fillText('БОНУС', c.x, c.y + 27);
+      ctx2.restore();
+    }
+
+    _drawCollector(game, e) {
+      const ctx = this.ctx;
+      ctx.save();
+      this._tank(ctx, e.x, e.y, e.bodyAngle, e.bodyAngle, 0.74, {
+        hull: e.hitFlash > 0 ? '#ffffff' : '#17463f',
+        hullLight: '#63e5c0',
+        tread: '#0d211d',
+        accent: '#c8fff0',
+        barrel: '#8dffd9'
+      }, e.tread);
+      ctx.restore();
+      // Контейнер с кристаллом.
+      const glow = 0.6 + Math.sin(this.time * 0.006 + e.x) * 0.4;
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#5ff0ff';
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y - 12);
+      ctx.lineTo(e.x + 3.4, e.y - 8);
+      ctx.lineTo(e.x, e.y - 4.4);
+      ctx.lineTo(e.x - 3.4, e.y - 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = glow * 0.5;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 8, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this._healthBar(e.x, e.y - 18, 22, e.hp / e.maxHp, '#7ef0c8');
+    }
+
+    _drawRepairman(game, e) {
+      const ctx = this.ctx;
+      ctx.save();
+      this._tank(ctx, e.x, e.y, e.bodyAngle, e.bodyAngle, 0.74, {
+        hull: e.hitFlash > 0 ? '#ffffff' : '#4a3a14',
+        hullLight: '#ffd166',
+        tread: '#241d0c',
+        accent: '#fff0b8',
+        barrel: '#ffe28a'
+      }, e.tread);
+      ctx.restore();
+      // Дуговая сварка и «работает / ждёт» по трубке.
+      const target = e.targetState;
+      if (e.tube > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = 0.55 + Math.sin(this.time * 0.05) * 0.45;
+        ctx.strokeStyle = '#fff3b0';
+        ctx.lineWidth = 1.4;
+        const cx = e.x + Math.cos(e.bodyAngle) * 16;
+        const cy = e.y + Math.sin(e.bodyAngle) * 16;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + Math.random() * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Иконка «плюс» над корпусом.
+      ctx.save();
+      ctx.strokeStyle = target ? '#8dffb0' : '#ffd166';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(e.x - 3.5, e.y - 13);
+      ctx.lineTo(e.x + 3.5, e.y - 13);
+      ctx.moveTo(e.x, e.y - 16.5);
+      ctx.lineTo(e.x, e.y - 9.5);
+      ctx.stroke();
+      ctx.restore();
+      this._healthBar(e.x, e.y - 20, 22, e.hp / e.maxHp, '#ffd166');
+      if (e.life > 0 && e.life < 300) {
+        ctx.save();
+        ctx.globalAlpha = e.life / 300;
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(e.x - 11, e.y + 14, 22 * (e.life / 300), 2);
+        ctx.restore();
+      }
     }
 
     _drawDrone(game, e) {
@@ -927,9 +1113,9 @@
       ctx.textAlign = 'center';
       for (const t of game.texts) {
         const alpha = U.clamp(t.life / t.maxLife, 0, 1);
-        ctx.globalAlpha = alpha;
-        ctx.font = '700 ' + t.size + 'px Bahnschrift, Segoe UI, sans-serif';
-        ctx.lineWidth = 3;
+        ctx.globalAlpha = t.small ? alpha * 0.85 : alpha;
+        ctx.font = (t.small ? '600 ' : '700 ') + t.size + 'px Bahnschrift, Segoe UI, sans-serif';
+        ctx.lineWidth = t.small ? 2 : 3;
         ctx.strokeStyle = 'rgba(4,10,16,0.8)';
         ctx.strokeText(t.text, t.x, t.y);
         ctx.fillStyle = t.color;

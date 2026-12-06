@@ -353,6 +353,13 @@
       return null;
     }
 
+    /** Свободно ли вокруг точки (пол, без кирпича и стали, в пределах карты). */
+    canOccupyPixel(px, py, radius) {
+      const r = Math.max(1, radius);
+      if (px - r < 0 || py - r < 0 || px + r > COLS * TILE || py + r > ROWS * TILE) return false;
+      return !this.solidAtCircle(px, py, r);
+    }
+
     nearbyCrystals(tx, ty, radius) {
       const result = [];
       for (let y = Math.max(0, ty - radius); y <= Math.min(ROWS - 1, ty + radius); y++) {

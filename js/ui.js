@@ -46,7 +46,10 @@
         endDeaths: $('endDeaths'),
         toasts: $('toasts'),
         damageFlash: $('damageFlash'),
+        modBadge: $('modBadge'),
         droneCount: $('droneCount'),
+        collectorCount: $('collectorCount'),
+        repairCount: $('repairCount'),
         damageLevel: $('damageLevel'),
         armorLevel: $('armorLevel'),
         speedLevel: $('speedLevel'),
@@ -89,7 +92,11 @@
       document.querySelectorAll('.build-card').forEach((card) => {
         card.addEventListener('click', () => {
           if (!game.isActive()) return;
-          game.selectBuild(card.dataset.build);
+          const key = card.dataset.build;
+          // Ремонтник и сборщик вызываются сразу: их некуда ставить мышью.
+          if (key === 'repair') game.repairAction();
+          else if (key === 'collector') game.collectorAction();
+          else game.selectBuild(key);
           card.blur();
         });
       });
@@ -150,6 +157,15 @@
       if (!badge) return;
       badge.classList.toggle('is-on', !!on);
       badge.textContent = on ? 'АВТООГОНЬ' : 'РУЧНОЙ ОГОНЬ';
+    },
+
+    /** Подсветить бейдж модификатора при получении ящика. */
+    pulseModifier() {
+      const badge = this.els.modBadge;
+      if (!badge) return;
+      badge.classList.remove('is-pulse');
+      void badge.offsetWidth;
+      badge.classList.add('is-pulse');
     },
 
     hideOverlays() {
@@ -275,14 +291,40 @@
       document.querySelectorAll('.build-card').forEach((card) => {
         const key = card.dataset.build;
         const def = CFG.BUILD[key];
-        const limited = key === 'drone' && game.countDrones() >= CFG.DRONE_LIMIT;
+        let limited = false;
+        if (key === 'drone') limited = game.countDrones() >= CFG.DRONE_LIMIT;
+        if (key === 'collector') limited = game.countCollectors() >= CFG.COLLECTOR_LIMIT;
+        if (key === 'repair') limited = game.countRepairmen() >= CFG.REPAIR_LIMIT;
         const noMoney = game.resources < def.cost;
         card.classList.toggle('is-disabled', limited || noMoney);
         card.classList.toggle('is-selected', game.selectedBuild === key);
         card.setAttribute('aria-pressed', game.selectedBuild === key ? 'true' : 'false');
+        if (limited) card.classList.add('is-limited');
+        else card.classList.remove('is-limited');
       });
       if (this.els.droneCount) {
         this._setText(this.els.droneCount, 'прикрытие · ' + game.countDrones() + '/' + CFG.DRONE_LIMIT);
+      }
+      if (this.els.collectorCount) {
+        this._setText(this.els.collectorCount, 'сам собирает · ' + game.countCollectors() + '/' + CFG.COLLECTOR_LIMIT);
+      }
+      if (this.els.repairCount) {
+        const need = game.repairNeed ? game.repairNeed() : 0;
+        this._setText(this.els.repairCount, need > 0
+          ? 'чинить · ' + game.countRepairmen() + '/' + CFG.REPAIR_LIMIT + ' · −' + need
+          : 'матка/барьеры · ' + game.countRepairmen() + '/' + CFG.REPAIR_LIMIT);
+      }
+
+      // Модификатор турелей.
+      const mod = game.turretMod;
+      if (this.els.modBadge) {
+        this.els.modBadge.hidden = !mod;
+        if (mod) {
+          const bonus = game.turretDamageBonus ? ' +' + Math.round(game.turretDamageBonus * 100) + '%' : '';
+          this.els.modBadge.textContent = 'ТУРЕЛИ ×' + mod.shots + bonus;
+          this.els.modBadge.style.setProperty('--mod-color', mod.color);
+          this.els.modBadge.classList.add('is-on');
+        }
       }
 
       // Улучшения.
