@@ -161,6 +161,11 @@
         case 'defeat':
           [220, 175, 131, 98].forEach((f, i) => this._tone(f, f * 0.85, 0.4, 'sawtooth', 0.05, i * 0.18));
           break;
+        case 'slow':
+          if (!this._throttle('slow', 70)) return;
+          this._tone(420, 150, 0.13, 'sine', 0.045);
+          this._noiseBurst(0.09, 0.03, 1200, 'lowpass');
+          break;
         case 'click':
           this._tone(520, 460, 0.035, 'square', 0.025);
           break;

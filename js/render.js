@@ -895,7 +895,8 @@
     _drawEnemy(game, e) {
       const ctx = this.ctx;
       const fade = e.spawnFade > 0 ? 1 - e.spawnFade / 30 : 1;
-      const scale = e.boss ? 1.75 : e.enemyType === 'heavy' ? 1.3 : e.enemyType === 'scout' ? 0.78 : 0.95;
+      const scale = e.boss ? 1.75 : e.enemyType === 'heavy' ? 1.3 : e.enemyType === 'scout' ? 0.78 : e.enemyType === 'mini' ? 0.6 : 0.95;
+      const slowed = e.slowUntil && e.slowUntil > game.tick;
       ctx.save();
       ctx.globalAlpha = Math.max(0.15, fade);
 
@@ -910,6 +911,31 @@
           ctx.beginPath();
           ctx.arc(e.x, e.y, 46, a, a + 0.9);
           ctx.stroke();
+        }
+      }
+
+      // Броня босса: толстая стальная дуга.
+      if (e.armor > 0) {
+        ctx.strokeStyle = 'rgba(190,220,255,0.5)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 8, -2.4, -0.7);
+        ctx.stroke();
+      }
+
+      // Замедление: голубая плёнка и пузырьки.
+      if (slowed) {
+        ctx.strokeStyle = 'rgba(143,216,255,0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 5 + Math.sin(this.time * 0.006) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(143,216,255,0.75)';
+        for (let i = 0; i < 3; i++) {
+          const a = this.time * 0.002 + i * 2.094;
+          ctx.beginPath();
+          ctx.arc(e.x + Math.cos(a) * (e.r + 4), e.y + Math.sin(a) * (e.r + 4), 1.6, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
@@ -1306,7 +1332,7 @@
       ctx.font = '700 10px Bahnschrift, Segoe UI, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#ff8a9c';
-      ctx.fillText('МАТКА РОЯ', x + 4, y + 9);
+      ctx.fillText(boss.name || 'МАТКА РОЯ', x + 4, y + 9);
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(x + 4, y + 14, w - 8, 5);
       const ratio = U.clamp(boss.hp / boss.maxHp, 0, 1);

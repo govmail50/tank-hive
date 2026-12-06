@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#050a12">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Танковый Улей — Tank Hive</title>
-  <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники и восемь волн роя.">
+  <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники, 30 уровней с боссами.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,7 +27,7 @@
         </div>
         <div class="brand-text">
           <h1>Танковый Улей</h1>
-          <p>Один танк. Одна матка. Восемь волн роя.</p>
+          <p>Один танк. Одна матка. Тридцать уровней роя.</p>
         </div>
       </div>
 
@@ -51,6 +51,12 @@
       </div>
 
       <div class="utility">
+        <button class="icon-btn slow-btn" id="slowBtn" type="button" aria-label="Замедлитель" aria-pressed="false" title="Замедлитель (Q)">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </button>
         <button class="icon-btn" id="soundBtn" type="button" aria-label="Звук" title="Звук (M)">
           <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/>
@@ -91,6 +97,7 @@
 
         <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
         <div class="auto-badge" id="autoBadge">АВТООГОНЬ</div>
+        <div class="slow-badge" id="slowBadge" hidden>ЗАМЕДЛИТЕЛЬ −65%</div>
         <div class="mod-badge" id="modBadge" hidden>ТУРЕЛИ ×2</div>
         <div class="toasts" id="toasts" aria-live="polite"></div>
 
@@ -106,7 +113,11 @@
           </div>
 
           <div class="tc-actions" id="touchActions">
-            <div class="tc-row tc-main">
+            <div class="tc-row">
+              <button class="tc-btn tc-small" id="tcSlow" type="button" aria-label="Замедлитель" aria-pressed="false">
+                <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v26M4 9l24 14M28 9L4 23" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="16" r="4.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+                <span>Замедл.</span>
+              </button>
               <button class="tc-btn tc-small tc-auto" id="tcAuto" type="button" aria-label="Автоогонь" aria-pressed="true">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="4" fill="currentColor"/><path d="M16 2v5M16 25v5M2 16h5M25 16h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
                 <span>Авто</span>
@@ -175,13 +186,13 @@
           <div class="overlay-card start-card">
             <div class="eyebrow"><i></i> ПРОТОКОЛ «УЛЕЙ» · АКТИВЕН</div>
             <h2 class="display-title"><span>Танковый</span><span>Улей</span></h2>
-            <p class="lead">Один танк. Одна матка. Восемь волн роя. Собирайте кристаллы гусеницами, стройте оборону и не дайте пробить ядро.</p>
+            <p class="lead">Один танк. Одна матка. Тридцать уровней роя, каждый пятый — босс. Собирайте кристаллы гусеницами, стройте оборону и не дайте пробить ядро.</p>
 
             <div class="brief-grid">
-              <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним</span></div>
+              <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним; у каждого уровня свой лимит</span></div>
               <div class="brief-item"><b>02</b><span>Ставьте <em>турели</em> и барьеры за ресурс</span></div>
-              <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат двойной выстрел</span></div>
-              <div class="brief-item"><b>04</b><span>Переживите <em>8 волн</em>. Матка — ваша жизнь</span></div>
+              <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат двойной или тройной выстрел</span></div>
+              <div class="brief-item"><b>04</b><span>Переживите <em>30 уровней</em>. На 5, 10, 15, 20, 25 и 30 — боссы</span></div>
             </div>
 
             <div class="control-chips chips-desktop">
@@ -190,6 +201,7 @@
               <span><kbd>ПКМ</kbd> строить / снос</span>
               <span><kbd>1–3</kbd> постройки</span>
               <span><kbd>7–8</kbd> ремонтник / сборщик</span>
+              <span><kbd>Q</kbd> замедлитель</span>
               <span><kbd>4–6</kbd> улучшения</span>
             </div>
             <div class="control-chips chips-touch">
@@ -202,7 +214,7 @@
               <span>Запустить протокол</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7Z" fill="currentColor"/></svg>
             </button>
-            <p class="start-foot">5–8 минут · одна карта · без установки</p>
+            <p class="start-foot">20–30 минут · одна карта · без установки</p>
           </div>
         </section>
 

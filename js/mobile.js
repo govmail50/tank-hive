@@ -33,6 +33,7 @@
         salvage: $('tcSalvage'),
         collector: $('tcCollector'),
         repair: $('tcRepair'),
+        slow: $('tcSlow'),
         sound: $('tcSound'),
         autoBtn: $('tcAuto'),
         pause: $('tcPause'),
@@ -227,6 +228,10 @@
       this._bindTap(this.els.salvage, () => g.salvageAction());
       if (this.els.collector) this._bindTap(this.els.collector, () => g.collectorAction());
       if (this.els.repair) this._bindTap(this.els.repair, () => g.repairAction());
+      if (this.els.slow) this._bindTap(this.els.slow, () => {
+        g.toggleSlow();
+        this._refreshButtons();
+      });
       this._bindTap(this.els.sound, () => {
         const muted = g.toggleSound();
         TH.UI.setMuted(muted);
@@ -448,6 +453,11 @@
         this.els.repair.classList.toggle('is-disabled',
           paused || g.resources < CFG.BUILD.repair.cost || g.countRepairmen() >= CFG.REPAIR_LIMIT);
         this.els.repair.classList.toggle('is-selected', g.repairNeed && g.repairNeed() > 0);
+      }
+      if (this.els.slow) {
+        this.els.slow.classList.toggle('is-on', !!g.slowMode);
+        this.els.slow.setAttribute('aria-pressed', g.slowMode ? 'true' : 'false');
+        this.els.slow.classList.toggle('is-disabled', paused || g.phase === 'menu');
       }
     }
   };

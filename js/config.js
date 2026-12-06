@@ -4,6 +4,82 @@
    ========================================================================= */
 window.TH = window.TH || {};
 
+/* Кампания из 30 уровней. Каждый пятый уровень — босс, к нему идут
+   мини-волны слабых танков. hpScale у босса растёт к финалу. */
+function buildWaves() {
+  const waves = [];
+  const add = (title, groups) => waves.push({ title, groups });
+
+  add('Передовой дозор', [{ type: 'scout', count: 4, gap: 48 }]);
+  add('Гусеничный клин', [{ type: 'grunt', count: 4, gap: 44 }, { type: 'scout', count: 3, gap: 34 }]);
+  add('Плазменный залп', [{ type: 'grunt', count: 5, gap: 40 }, { type: 'spitter', count: 2, gap: 70 }]);
+  add('Тяжёлый конвой', [{ type: 'heavy', count: 2, gap: 110 }, { type: 'scout', count: 6, gap: 26 }]);
+
+  add('БОСС: Матка-разведчица', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 1.0, bossName: 'МАТКА-РАЗВЕДЧИЦА' },
+    { type: 'mini', count: 8, gap: 16 },
+    { type: 'scout', count: 4, gap: 30 }
+  ]);
+
+  add('Смешанный прорыв', [{ type: 'grunt', count: 6, gap: 34 }, { type: 'spitter', count: 3, gap: 52 }, { type: 'heavy', count: 2, gap: 95 }]);
+  add('Скорость роя', [{ type: 'scout', count: 10, gap: 18 }, { type: 'heavy', count: 3, gap: 80 }]);
+  add('Последний рубеж', [{ type: 'grunt', count: 8, gap: 28 }, { type: 'spitter', count: 4, gap: 44 }, { type: 'heavy', count: 3, gap: 72 }]);
+  add('Мини-ливень', [{ type: 'mini', count: 14, gap: 15 }, { type: 'grunt', count: 4, gap: 40 }]);
+
+  add('БОСС: Осадная матка', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 1.25, bossName: 'ОСАДНАЯ МАТКА' },
+    { type: 'mini', count: 10, gap: 16 },
+    { type: 'heavy', count: 2, gap: 80 }
+  ]);
+
+  add('Плазменный вал', [{ type: 'spitter', count: 5, gap: 44 }, { type: 'grunt', count: 7, gap: 30 }]);
+  add('Тяжёлый караван', [{ type: 'heavy', count: 4, gap: 76 }, { type: 'scout', count: 8, gap: 22 }]);
+  add('Двойной клин', [{ type: 'grunt', count: 8, gap: 30 }, { type: 'spitter', count: 4, gap: 46 }]);
+  add('Скорость 2', [{ type: 'scout', count: 14, gap: 15 }, { type: 'heavy', count: 4, gap: 70 }]);
+
+  add('БОСС: Броненосная матка', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 1.55, bossName: 'БРОНЕНОСНАЯ МАТКА' },
+    { type: 'mini', count: 12, gap: 14 },
+    { type: 'spitter', count: 4, gap: 42 }
+  ]);
+
+  add('Мини-шторм', [{ type: 'mini', count: 18, gap: 13 }, { type: 'grunt', count: 6, gap: 34 }]);
+  add('Осадный полк', [{ type: 'heavy', count: 5, gap: 64 }, { type: 'spitter', count: 5, gap: 42 }]);
+  add('Смешанный хаос', [{ type: 'grunt', count: 9, gap: 26 }, { type: 'spitter', count: 5, gap: 40 }, { type: 'heavy', count: 4, gap: 62 }]);
+  add('Рубеж изобилия', [{ type: 'scout', count: 12, gap: 16 }, { type: 'mini', count: 12, gap: 14 }]);
+
+  add('БОСС: Матка-разрушитель', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 1.9, bossName: 'МАТКА-РАЗРУШИТЕЛЬ' },
+    { type: 'mini', count: 14, gap: 13 },
+    { type: 'heavy', count: 4, gap: 70 }
+  ]);
+
+  add('Плазменная буря', [{ type: 'spitter', count: 7, gap: 36 }, { type: 'grunt', count: 8, gap: 26 }]);
+  add('Стальная волна', [{ type: 'heavy', count: 6, gap: 58 }, { type: 'grunt', count: 8, gap: 28 }]);
+  add('Рой-2', [{ type: 'scout', count: 16, gap: 13 }, { type: 'mini', count: 16, gap: 12 }]);
+  add('Тяжёлый прорыв', [{ type: 'heavy', count: 6, gap: 56 }, { type: 'spitter', count: 6, gap: 38 }]);
+
+  add('БОСС: Матка-титан', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 2.25, bossName: 'МАТКА-ТИТАН' },
+    { type: 'mini', count: 16, gap: 12 },
+    { type: 'heavy', count: 6, gap: 58 }
+  ]);
+
+  add('Мини-армада', [{ type: 'mini', count: 24, gap: 11 }, { type: 'grunt', count: 8, gap: 28 }]);
+  add('Плазменный шторм', [{ type: 'spitter', count: 8, gap: 34 }, { type: 'heavy', count: 5, gap: 58 }]);
+  add('Последний рубеж 2', [{ type: 'grunt', count: 12, gap: 22 }, { type: 'spitter', count: 6, gap: 36 }, { type: 'heavy', count: 6, gap: 54 }]);
+  add('Преддверие', [{ type: 'mini', count: 20, gap: 12 }, { type: 'heavy', count: 6, gap: 52 }, { type: 'spitter', count: 6, gap: 38 }]);
+
+  add('БОСС: Королева Улья', [
+    { type: 'boss', count: 1, gap: 10, hpScale: 2.8, bossName: 'КОРОЛЕВА УЛЬЯ' },
+    { type: 'mini', count: 20, gap: 11 },
+    { type: 'heavy', count: 6, gap: 52 },
+    { type: 'spitter', count: 6, gap: 38 }
+  ]);
+
+  return waves;
+}
+
 TH.CFG = {
   TILE: 24,
   COLS: 40,
@@ -48,6 +124,7 @@ TH.CFG = {
     speed: 1.7,
     range: 30,                // дистанция, с которой он чинит
     hpPerTick: 0.55,          // HP цели за тик
+    costPerHp: 0.1,           // 0.5 кристалла за 5 HP
     life: 60 * 25             // живёт 25 секунд
   },
 
@@ -58,13 +135,27 @@ TH.CFG = {
     pickRadius: 9
   },
 
-  /* Ящик модификатора турелей — появляется с волной. */
+  /* Ящик бонуса: не чаще одного раза в два раунда. */
   CRATE: {
     hp: 120,
     radius: 14,
-    bulletRadius: 17,         // по ящику можно попасть точнее, чем по клетке
+    bulletRadius: 17,
     bounty: 12,
-    repair: 0.25              // доля прочности, которую ремонтник восстанавливает
+    minWave: 1,        // первый раунд для ящика (раунды нумеруются с 1)
+    chance: 0.6,       // шанс появления с разрешённого раунда
+    gap: 2,            // минимум раундов между ящиками
+    repair: 0.25
+  },
+
+  /* Импульс-замедлитель: слоу-снаряды танка. */
+  SLOW: {
+    key: 'slow',
+    cost: 0,             // переключение бесплатное
+    duration: 150,       // сколько тиков действует на цель
+    factor: 0.35,        // 65% замедления — цель в этом режиме
+    radius: 46,          // радиус импульса вокруг точки попадания
+    mult: 0.5,           // урон слоу-снаряда от обычного
+    hotkey: 'Q'
   },
 
   /* Модификаторы стрельбы турелей, которые выдаёт ящик. */
@@ -246,7 +337,7 @@ TH.CFG = {
     boss: {
       name: 'МАТКА РОЯ',
       hp: 1050,
-      speed: 0.38,
+      speed: 0.3,
       radius: 23,
       damage: 24,
       range: 360,
@@ -256,71 +347,27 @@ TH.CFG = {
       color: '#ff2f55',
       accent: '#ffb0bf',
       score: 300,
-      boss: true
+      boss: true,
+      armor: 0.62,        // 62% урона от снарядов танка/турелей/дронов
+      spawnMinions: 420   // раз в ~7 секунд зовёт мини-волну
+    },
+    mini: {
+      name: 'Мини-танк',
+      hp: 18,
+      speed: 1.55,
+      radius: 7,
+      damage: 3,
+      range: 170,
+      fireCd: 62,
+      bulletSpeed: 6.2,
+      bounty: 1,
+      color: '#ff6fae',
+      accent: '#ffc6e2',
+      score: 5
     }
   },
 
-  WAVES: [
-    {
-      title: 'Передовой дозор',
-      groups: [
-        { type: 'scout', count: 4, gap: 48 }
-      ]
-    },
-    {
-      title: 'Гусеничный клин',
-      groups: [
-        { type: 'grunt', count: 4, gap: 44 },
-        { type: 'scout', count: 3, gap: 34 }
-      ]
-    },
-    {
-      title: 'Плазменный залп',
-      groups: [
-        { type: 'grunt', count: 5, gap: 40 },
-        { type: 'spitter', count: 2, gap: 70 }
-      ]
-    },
-    {
-      title: 'Тяжёлый конвой',
-      groups: [
-        { type: 'heavy', count: 2, gap: 110 },
-        { type: 'scout', count: 6, gap: 26 }
-      ]
-    },
-    {
-      title: 'Смешанный прорыв',
-      groups: [
-        { type: 'grunt', count: 6, gap: 34 },
-        { type: 'spitter', count: 3, gap: 52 },
-        { type: 'heavy', count: 2, gap: 95 }
-      ]
-    },
-    {
-      title: 'Скорость роя',
-      groups: [
-        { type: 'scout', count: 10, gap: 18 },
-        { type: 'heavy', count: 3, gap: 80 }
-      ]
-    },
-    {
-      title: 'Последний рубеж',
-      groups: [
-        { type: 'grunt', count: 8, gap: 28 },
-        { type: 'spitter', count: 4, gap: 44 },
-        { type: 'heavy', count: 3, gap: 72 }
-      ]
-    },
-    {
-      title: 'Матка роя',
-      groups: [
-        { type: 'boss', count: 1, gap: 10 },
-        { type: 'heavy', count: 4, gap: 62 },
-        { type: 'spitter', count: 4, gap: 50 },
-        { type: 'scout', count: 6, gap: 22 }
-      ]
-    }
-  ],
+  WAVES: buildWaves(),
 
   PREP_TIME: 22,
   BETWEEN_WAVES: 18,

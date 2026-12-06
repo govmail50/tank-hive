@@ -70,6 +70,11 @@
       this.upgrades = { damage: 0, armor: 0, speed: 0 };
       this.turretMod = null;          // { key, name, shots } — выдаётся ящиком
       this.turretDamageBonus = 0;     // накопленная калибровка после тройного
+      this.slowMode = false;          // танк стреляет замедлителем
+      this.collectCap = this.collectCapFor(1);
+      this.collectLeft = this.collectCap;   // сколько кристаллов ещё можно добыть
+      this.lastCrateWave = -99;       // раунд последнего ящика
+      this.cratesFound = 0;
       this.crate = null;              // ящик модификатора текущей волны
       this.crateNext = 'double';
       this.lastHitBy = new Map();
@@ -83,6 +88,7 @@
         deaths: 0,
         wavesCleared: 0,
         crates: 0,
+        slowed: 0,
         repairs: 0,
         collectors: 0,
         turretKills: 0,
@@ -114,6 +120,14 @@
       this.toast('Соберите кристаллы и укрепите оборону', 'info');
     }
 
+    /** Сколько кристаллов можно добыть за один раунд. */
+    collectCapFor(wave) {
+      if (wave >= 19) return 100;
+      if (wave >= 8) return 50;
+      if (wave >= 5) return 35;
+      return 25;
+    }
+
     start() {
       if (this.phase === 'won' || this.phase === 'lost') {
         this.reset((Math.random() * 0x7fffffff) | 0);
@@ -122,6 +136,8 @@
       this.paused = false;
       this.waveIndex = 0;
       this.waveTimer = CFG.PREP_TIME * 60;
+      this.collectCap = this.collectCapFor(1);
+      this.collectLeft = this.collectCap;
       this.banner = { title: 'ПОДГОТОВКА', sub: 'Волна 1 через ' + CFG.PREP_TIME + ' сек', timer: 170, maxTimer: 170 };
       this.gameOverShown = false;
       this.toast('Волна 1 приближается. Стройте и собирайте ресурс.', 'info');
@@ -204,6 +220,7 @@
         if (code === 'Digit6' || code === 'Numpad6') this.buyUpgrade('speed');
         if (code === 'Digit7' || code === 'Numpad7') this.repairAction();
         if (code === 'Digit8' || code === 'Numpad8') this.collectorAction();
+        if (code === 'KeyQ' || code === 'Digit9' || code === 'Numpad9') this.toggleSlow();
         if (code === 'KeyP' || code === 'Escape') {
           if (this.phase !== 'menu' && this.phase !== 'won' && this.phase !== 'lost') {
             this.togglePause();
@@ -552,7 +569,7 @@
       } else if (this.phase === 'wave') {
         while (this.spawnQueue.length && this.spawnQueue[0].at <= this.tick) {
           const item = this.spawnQueue.shift();
-          this.spawnEnemy(item.type);
+          this.spawnEnemy(item.type, { hpScale: item.hpScale, bossName: item.bossName });
         }
         if (this.tick > 30) this.checkWaveCleared();
       } else if (this.phase === 'cleared') {
@@ -562,6 +579,8 @@
             this.finish(true);
           } else {
             this.waveIndex++;
+            this.collectCap = this.collectCapFor(this.waveIndex + 1);
+            this.collectLeft = this.collectCap;
             this.phase = 'prep';
             this.waveTimer = CFG.BETWEEN_WAVES * 60;
             this.banner = {
@@ -628,18 +647,20 @@
         (this.autoAim && aligned);
       if (wantsFire && p.fireCd <= 0) this.playerShoot();
 
-      if (p.collectCd <= 0) {
+      if (p.collectCd <= 0 && this.collectLeft > 0) {
         const t = this.map.tileAtPixel(p.x, p.y);
         if (t && t.tile.type === T.CRYSTAL) {
           const got = this.map.takeCrystal(t.x, t.y);
           if (got) {
-            this.resources += got * CFG.ECONOMY.crystalTick;
-            this.stats.collected += got;
+            const gain = Math.min(got * CFG.ECONOMY.crystalTick, this.collectLeft);
+            this.resources += gain;
+            this.stats.collected += gain;
+            this.collectLeft -= gain;
             this.stats.score += 1;
             p.collectCd = CFG.ECONOMY.crystalTick;
             const cx = t.x * TILE + TILE / 2;
             const cy = t.y * TILE + TILE / 2;
-            this.addText(cx, cy - 12, '+1', '#89f7ff', 12);
+            this.addText(cx, cy - 12, '+' + gain, '#89f7ff', 12);
             this.burst(cx, cy, '#5fe9ff', 3, 1.4, 2, 18);
             TH.Audio.play('pickup');
           }
@@ -655,6 +676,11 @@
     playerShoot() {
       const p = this.player;
       if (!p.alive) return;
+      // Режим замедлителя: снаряд с импульсом-тормозом.
+      if (this.slowMode) {
+        this.shootSlow();
+        return;
+      }
       const dmg = CFG.PLAYER.damage + this.upgrades.damage * 4;
       const muzzle = this.muzzlePoint(p, 21);
       this.spawnBullet({
@@ -667,7 +693,8 @@
         ownerId: p.id || 'player',
         color: '#ffe1a1',
         radius: 2.7,
-        kind: 'player'
+        kind: 'player',
+        source: 'player'
       });
       p.fireCd = Math.max(6, CFG.PLAYER.fireCd - this.upgrades.damage * 0.7);
       p.tread += 0.2;
@@ -920,6 +947,114 @@
         : def.name + ' улучшен за ' + cost, 'good');
     }
 
+    /**
+     * Кнопка «Замедлитель»: включает/выключает слоу-снаряды танка.
+     * Попадание накладывает на врага −65% к скорости движения и стрельбы.
+     */
+    toggleSlow() {
+      if (!this.isActive()) return false;
+      this.slowMode = !this.slowMode;
+      if (TH.UI && TH.UI.setSlow) TH.UI.setSlow(this.slowMode);
+      if (this.slowMode) {
+        this.toast('Замедлитель: попадания тормозят рой на 65%', 'good');
+        this.ring(this.player.x, this.player.y, '#8fd8ff', 46, 26, 2);
+      } else {
+        this.toast('Обычные снаряды', 'info');
+      }
+      TH.Audio.play('click');
+      return this.slowMode;
+    }
+
+    /** Чем стреляет танк: обычный снаряд или замедлитель. */
+    shootSlow() {
+      const p = this.player;
+      const dmg = (CFG.PLAYER.damage + this.upgrades.damage * 4) * CFG.SLOW.mult;
+      const muzzle = this.muzzlePoint(p, 21);
+      this.spawnBullet({
+        x: muzzle.x,
+        y: muzzle.y,
+        angle: p.turretAngle + (Math.random() - 0.5) * 0.02,
+        speed: CFG.PLAYER.bulletSpeed * 0.8,
+        damage: dmg,
+        team: 'player',
+        ownerId: p.id || 'player',
+        color: '#8fd8ff',
+        radius: 3.4,
+        kind: 'player',
+        source: 'player',
+        slow: true
+      });
+      p.fireCd = Math.max(6, CFG.PLAYER.fireCd - this.upgrades.damage * 0.7);
+      p.tread += 0.2;
+      this.burst(muzzle.x, muzzle.y, '#b9ecff', 5, 2.4, 2.2, 12);
+      this.shake = Math.max(this.shake, 0.9);
+      TH.Audio.play('slow');
+    }
+
+    /** Выстрел слоу-снаряда подорвался: замедляем врагов рядом. */
+    _slowBurst(b) {
+      const r = CFG.SLOW.radius || 46;
+      this.ring(b.x, b.y, '#8fd8ff', r * 1.6, 18, 2);
+      this.burst(b.x, b.y, '#bfeaff', 9, 2.2, 2, 18);
+      for (const e of this.entities) {
+        if (!e.alive || e.type !== 'enemy') continue;
+        if (U.dist(b.x, b.y, e.x, e.y) <= r + e.r) this.applySlow(e, CFG.SLOW.duration);
+      }
+    }
+
+    applySlow(e, ticks) {
+      const until = this.tick + ticks;
+      if (!e.slowUntil || until > e.slowUntil) e.slowUntil = until;
+      e.slowPulse = 12;
+      if (!e.slowedOnce) {
+        e.slowedOnce = true;
+        this.stats.slowed++;
+      }
+    }
+
+    /** Коэффициент скорости врага: 1 или 0.35 под замедлителем. */
+    enemySpeedFactor(e) {
+      if (e.slowUntil && e.slowUntil > this.tick) {
+        if (!e.slowUntilTick || e.slowUntilTick !== e.slowUntil) {
+          e.slowUntilTick = e.slowUntil;
+        }
+        return CFG.SLOW.factor;
+      }
+      return 1;
+    }
+
+    /**
+     * Мини-волна слабых танков по зову: 6 штук вокруг якоря.
+     * Зовут и боссы, и каждая волна босса.
+     */
+    spawnMiniWave(anchor, count) {
+      const alive = this.entities.filter(e => e.alive && e.type === 'enemy').length;
+      if (alive > 42) return 0;
+      const n = count || 6;
+      let made = 0;
+      for (let i = 0; i < n * 3 && made < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 48 + Math.random() * 44;
+        const x = anchor.x + Math.cos(a) * d;
+        const y = anchor.y + Math.sin(a) * d;
+        if (!this.map.canOccupyPixel(x, y, 9) || !this.canOccupy({ r: 7 }, x, y)) continue;
+        this._spawnEnemyAt('mini', x, y);
+        made++;
+      }
+      if (made > 0) {
+        this.ring(anchor.x, anchor.y, '#ff6fae', 90, 28, 2);
+        TH.Audio.play('wave');
+      }
+      return made;
+    }
+
+    _spawnEnemyAt(type, x, y) {
+      const e = this._makeEnemy(type, x, y, {});
+      this.entities.push(e);
+      this.burst(x, y, '#ff9ad0', 6, 2.2, 1.8, 18);
+      return e;
+    }
+
     /* ------------------------------------------------------------------ */
     /*  Турели и дроны                                                     */
     /* ------------------------------------------------------------------ */
@@ -942,9 +1077,12 @@
         const muzzle = this.muzzlePoint(b, 29);
         this.spawnBullet({
           x: muzzle.x, y: muzzle.y, angle: b.angle,
-          speed: 10, damage: 11,
+          speed: this.slowMode ? 10 * 0.8 : 10,
+          damage: 11 * (this.slowMode ? CFG.SLOW.mult : 1),
           team: 'player', ownerId: b,
-          color: '#a8fbff', radius: 3.1, kind: 'base'
+          color: this.slowMode ? '#a8d8ff' : '#a8fbff', radius: this.slowMode ? 3.6 : 3.1,
+          kind: 'base', source: 'base',
+          slow: this.slowMode
         });
         b.fireCd = 52;
         b.muzzleFlash = 8;
@@ -974,9 +1112,11 @@
             const a = e.angle + (i - (shots - 1) / 2) * 0.13;
             this.spawnBullet({
               x: muzzle.x, y: muzzle.y, angle: a,
-              speed: 9, damage: CFG.BUILD.turret.damage * perShot * (1 + this.turretDamageBonus),
+              speed: 9, damage: CFG.BUILD.turret.damage * perShot * (1 + this.turretDamageBonus) * (this.slowMode ? CFG.SLOW.mult : 1),
               team: 'player', ownerId: e.id || ('turret' + e.x + e.y),
-              color: '#8ef2ff', radius: 2.4, kind: 'turret', source: 'turret'
+              color: this.slowMode ? '#9fd4ff' : '#8ef2ff',
+              radius: this.slowMode ? 2.8 : 2.4,
+              kind: 'turret', source: 'turret', slow: this.slowMode
             });
           }
           e.fireCd = CFG.BUILD.turret.fireCd;
@@ -1049,7 +1189,15 @@
           r.bodyAngle = U.rotateTowards(r.bodyAngle, U.angleTo(r.x, r.y, target.x, target.y), 0.2);
           r.targetState = target;
           const heal = cfg.hpPerTick * (1 + (target === this.base ? 0.5 : 0));
-          target.hp = Math.min(target.maxHp, target.hp + heal);
+          // Ремонт платный: 0.5 кристалла за каждые 5 HP.
+          const cost = heal * cfg.costPerHp;
+          if (this.resources >= cost) {
+            this.resources -= cost;
+            target.hp = Math.min(target.maxHp, target.hp + heal);
+          } else if (!this._repairWarn || this.tick - this._repairWarn > 180) {
+            this._repairWarn = this.tick;
+            this.toast('Ремонтнику не хватает ресурса', 'bad');
+          }
           if (Math.random() < 0.18) {
             this.burst(
               target.x + (Math.random() - 0.5) * target.r * 1.4,
@@ -1070,9 +1218,15 @@
         if (c.collectCd > 0) c.collectCd--;
         if (c.pathTimer > 0) c.pathTimer--;
 
-        // Уже стоит на кристаллах — забираем сразу.
+        // Лимит раунда выбран — сборщик возвращается к матке.
+        if (this.collectLeft <= 0) {
+          const a = this.tick * 0.008 + (c.slot || 0) * 2.1;
+          this._stepUnit(c, this.base.x + Math.cos(a) * 110, this.base.y + Math.sin(a) * 110, cfg.speed);
+          continue;
+        }
+
+        // Кристалл под гусеницами или в соседней клетке — берём сразу.
         if (c.collectCd <= 0 && this._collectAt(c)) continue;
-        // Кристалл рядом (в соседней клетке) — тянемся к нему, не строя маршрут.
         if (c.collectCd <= 0 && this._scoopNeighbor(c)) {
           c.path = null;
           continue;
@@ -1153,22 +1307,25 @@
     }
 
     _scoop(unit, ti) {
+      if (this.collectLeft <= 0) return false;
       const taken = this.map.takeCrystal(ti.x, ti.y);
       if (!taken) return false;
       // Сборщик забирает сразу горсть, танк — гранулу.
       let extra = 0;
-      if (unit.type === 'collector') {
+      if (unit.type === 'collector' && this.collectLeft > taken * CFG.ECONOMY.crystalTick) {
         const ti2 = this.map.tileAtPixel(ti.x * TILE + TILE / 2, ti.y * TILE + TILE / 2);
         if (ti2 && ti2.tile.type === T.CRYSTAL) extra = 1;
         if (extra && this.map.takeCrystal(ti.x, ti.y)) extra = 1;
         else extra = 0;
       }
       const value = Math.max(1, taken + extra) * CFG.ECONOMY.crystalTick;
-      this.resources += value;
-      this.stats.collected += taken + extra;
+      const gain = Math.min(value, this.collectLeft);
+      this.resources += gain;
+      this.collectLeft -= gain;
+      this.stats.collected += gain;
       const cx = ti.x * TILE + TILE / 2;
       const cy = ti.y * TILE + TILE / 2;
-      this.addText(cx, cy - 10, '+' + value, '#89f7ff', 10);
+      this.addText(cx, cy - 10, '+' + gain, '#89f7ff', 10);
       this.burst(cx, cy, '#5ff0ff', 5, 2, 2, 18);
       TH.Audio.play('collect');
       unit.work = this.tick;
@@ -1286,9 +1443,10 @@
             const muzzle = this.muzzlePoint(d, 16);
             this.spawnBullet({
               x: muzzle.x, y: muzzle.y, angle: d.angle,
-              speed: 9.5, damage: CFG.BUILD.drone.damage,
+              speed: 9.5, damage: CFG.BUILD.drone.damage * (this.slowMode ? CFG.SLOW.mult : 1),
               team: 'player', ownerId: d.id || ('drone' + d.x + d.y),
-              color: '#86f6d2', radius: 2.2, kind: 'drone'
+              color: this.slowMode ? '#9fd4ff' : '#86f6d2', radius: this.slowMode ? 2.8 : 2.2,
+              kind: 'drone', source: 'drone', slow: this.slowMode
             });
             d.fireCd = CFG.BUILD.drone.fireCd;
             this.burst(muzzle.x, muzzle.y, '#a9ffe9', 3, 1.6, 1.8, 8);
@@ -1304,7 +1462,7 @@
     /*  Враги                                                              */
     /* ------------------------------------------------------------------ */
 
-    spawnEnemy(type) {
+    spawnEnemy(type, opts) {
       const def = CFG.ENEMY_TYPES[type];
       if (!def) return;
       if (!this.spawnOrder.length || this.spawnCursor >= this.spawnOrder.length) {
@@ -1320,27 +1478,37 @@
       const spawn = this.map.spawns[this.spawnOrder[this.spawnCursor++]];
       const px = spawn.x * TILE + TILE / 2 + (Math.random() - 0.5) * 8;
       const py = spawn.y * TILE + TILE / 2 + (Math.random() - 0.5) * 8;
-      const scale = 1 + this.waveIndex * 0.05;
-      const e = {
+      const e = this._makeEnemy(type, px, py, opts || {});
+      this.entities.push(e);
+      this.spawnPulse[spawn.id] = 34;
+      this.ring(px, py, def.color, 40, 26, 2.5);
+      this.burst(px, py, def.color, 8, 2.6, 2, 22);
+    }
+
+    _makeEnemy(type, x, y, opts) {
+      const def = CFG.ENEMY_TYPES[type];
+      opts = opts || {};
+      const scale = (1 + this.waveIndex * 0.045) * (opts.hpScale || 1);
+      return {
         type: 'enemy', team: 'enemy', enemyType: type,
-        x: px, y: py, r: def.radius,
+        name: opts.bossName || def.name,
+        x, y, r: def.radius,
         hp: Math.round(def.hp * scale), maxHp: Math.round(def.hp * scale),
         speed: def.speed, damage: def.damage, range: def.range,
         fireCd: 30 + Math.floor(Math.random() * def.fireCd),
         bulletSpeed: def.bulletSpeed, bounty: def.bounty, score: def.score,
         color: def.color, accent: def.accent, boss: !!def.boss,
+        armor: def.armor || 0,
+        summonCd: def.spawnMinions ? 240 + Math.floor(Math.random() * 120) : 0,
         alive: true,
-        bodyAngle: U.angleTo(px, py, this.base.x, this.base.y),
-        turretAngle: U.angleTo(px, py, this.base.x, this.base.y),
+        bodyAngle: U.angleTo(x, y, this.base.x, this.base.y),
+        turretAngle: U.angleTo(x, y, this.base.x, this.base.y),
         path: null, pathIndex: 0, pathTimer: Math.floor(Math.random() * 20),
         hitFlash: 0, spawnFade: 30, stuck: 0, tread: 0,
-        lastX0: px, lastY0: py,
+        lastX0: x, lastY0: y,
+        slowUntil: 0, slowPulse: 0,
         shots: 0, wobble: Math.random() * Math.PI * 2
       };
-      this.entities.push(e);
-      this.spawnPulse[spawn.id] = 34;
-      this.ring(px, py, def.color, 40, 26, 2.5);
-      this.burst(px, py, def.color, 8, 2.6, 2, 22);
     }
 
     startWave() {
@@ -1353,14 +1521,28 @@
       let at = this.tick + 24;
       for (const group of cfg.groups) {
         for (let i = 0; i < group.count; i++) {
-          this.spawnQueue.push({ type: group.type, at });
+          this.spawnQueue.push({
+            type: group.type,
+            at,
+            hpScale: group.hpScale,
+            bossName: group.bossName
+          });
           at += group.gap;
         }
         at += 26;
       }
       this.spawnQueue.sort((a, b) => a.at - b.at);
-      // С волной появляется ящик: собьёте его — турели сменят режим огня.
-      this.spawnBonusCrate();
+      // С волной может появиться ящик: не чаще раза в два раунда.
+      this.crate = null;
+      const prev = this.entities.filter(e => e.type === 'crate' && e.alive);
+      for (const c of prev) c.alive = false;
+      const waveNo = this.waveIndex + 1;
+      if (waveNo >= CFG.CRATE.minWave && this.waveIndex - this.lastCrateWave >= CFG.CRATE.gap) {
+        if (Math.random() < CFG.CRATE.chance) {
+          this.spawnBonusCrate();
+          this.lastCrateWave = this.waveIndex;
+        }
+      }
       this.banner = {
         title: 'ВОЛНА ' + (this.waveIndex + 1) + ' / ' + CFG.WAVES.length,
         sub: cfg.title,
@@ -1581,10 +1763,25 @@
           e.spawnFade--;
           continue;
         }
-        if (e.fireCd > 0) e.fireCd--;
+        const speedFactor = this.enemySpeedFactor(e);
+        if (e.fireCd > 0) e.fireCd -= speedFactor;
         if (e.hitFlash > 0) e.hitFlash--;
+        if (e.slowPulse > 0) e.slowPulse--;
         e.pathTimer--;
         e.wobble += 0.04;
+        // Босс периодически зовёт мини-волну слабых танков.
+        if (e.summonCd > 0) {
+          e.summonCd--;
+          if (e.summonCd <= 0) {
+            const n = this.spawnMiniWave(e, 6);
+            if (n > 0) {
+              this.toast((e.name || 'Матка') + ' зовёт мини-роя: ' + n, 'bad');
+              e.summonCd = CFG.ENEMY_TYPES.boss.spawnMinions;
+            } else {
+              e.summonCd = 60;
+            }
+          }
+        }
 
         const baseTileX = Math.floor(this.base.x / TILE);
         const baseTileY = Math.floor(this.base.y / TILE);
@@ -1655,22 +1852,22 @@
 
         let nose = null;
         if (!hardBlock) {
-          const stepX = n.x * e.speed + sepX;
-          const stepY = n.y * e.speed + sepY;
+          const stepX = n.x * e.speed * speedFactor + sepX;
+          const stepY = n.y * e.speed * speedFactor + sepY;
           const moved = this.moveEntity(e, stepX, stepY);
           if (moved) {
             e.stuck = Math.max(0, e.stuck - 2);
-            e.tread += e.speed;
+            e.tread += e.speed * speedFactor;
             e.bodyAngle = U.rotateTowards(e.bodyAngle, Math.atan2(n.y, n.x), 0.2);
           } else {
             e.stuck++;
             // Шаг по отдельной оси: рой не должен «прилипать» к углам.
             if (Math.abs(stepX) > Math.abs(stepY)) {
               if (this.canOccupy(e, e.x + stepX, e.y)) this.moveEntity(e, stepX, 0);
-              else if (this.canOccupy(e, e.x, e.y + n.y * e.speed * 1.2)) this.moveEntity(e, 0, n.y * e.speed * 1.2);
+              else if (this.canOccupy(e, e.x, e.y + n.y * e.speed * speedFactor * 1.2)) this.moveEntity(e, 0, n.y * e.speed * speedFactor * 1.2);
             } else {
               if (this.canOccupy(e, e.x, e.y + stepY)) this.moveEntity(e, 0, stepY);
-              else if (this.canOccupy(e, e.x + n.x * e.speed * 1.2, e.y)) this.moveEntity(e, n.x * e.speed * 1.2, 0);
+              else if (this.canOccupy(e, e.x + n.x * e.speed * speedFactor * 1.2, e.y)) this.moveEntity(e, n.x * e.speed * speedFactor * 1.2, 0);
             }
             if (e.stuck > 20) {
               // Соломенный обход: пробуем «пробку» вперёд, затем манёвр вбок.
@@ -1678,7 +1875,7 @@
               const ahead = this.freeAhead(e, 30);
               if (!ahead) {
                 const perp = Math.atan2(n.y, n.x) + ((e.wobble | 0) % 2 ? 1.57 : -1.57);
-                this.moveEntity(e, Math.cos(perp) * e.speed, Math.sin(perp) * e.speed);
+                this.moveEntity(e, Math.cos(perp) * e.speed * speedFactor, Math.sin(perp) * e.speed * speedFactor);
               }
             }
             if (e.stuck > 75) {
@@ -1785,7 +1982,8 @@
         : U.norm(-n.x, -n.y);            // мелкому — назад от лидера
       if (ahead.x === 0 && ahead.y === 0) return null;
       const s = bigger ? e.speed * 0.9 : e.speed * 0.6;
-      return { x: ahead.x * s, y: ahead.y * s };
+      const f = this.enemySpeedFactor(e);
+      return { x: ahead.x * s * f, y: ahead.y * s * f };
     }
 
     /**
@@ -1931,7 +2129,8 @@
         color: opts.color, radius: opts.radius || 2.5,
         kind: opts.kind || 'bullet', life: 130,
         // Чем стреляли: 'player' | 'turret' | 'drone' | 'base'
-        source: opts.source || opts.kind || 'bullet'
+        source: opts.source || opts.kind || 'bullet',
+        slow: !!opts.slow
       });
     }
 
@@ -1990,7 +2189,7 @@
           crate.hp -= b.damage;
           crate.hitFlash = 6;
           this.burst(b.x, b.y, '#ffd166', 4, 2.2, 2, 14);
-          this._hitText(b.x, b.y, crate, b);
+          this._hitText(b.x, b.y, crate, b.damage);
           TH.Audio.play('hit');
           if (crate.hp <= 0) this.breakCrate(crate);
           return true;
@@ -2046,7 +2245,9 @@
     }
 
     hitEnemy(e, b) {
-      e.hp -= b.damage;
+      // Броня босса: 62% урона гасится.
+      const dmg = b.damage * (1 - (e.armor || 0));
+      e.hp -= dmg;
       e.hitFlash = 6;
       if (!this.lastHitBy) this.lastHitBy = new Map();
       this.lastHitBy.set(e, b.source || b.kind);
@@ -2055,19 +2256,20 @@
       this.burst(b.x, b.y, e.accent, 4, 2.4, 2, 14);
       TH.Audio.play('hit');
       // Урон виден маленькими цифрами — и по врагам, и по ящику.
-      this._hitText(b.x, b.y, e, b);
+      this._hitText(b.x, b.y, e, dmg);
+      if (b.slow) this._slowBurst(b);
       if (e.hp <= 0) this.killEnemy(e);
     }
 
-    _hitText(x, y, target, b) {
+    _hitText(x, y, target, dmg) {
       if (!this.showDamage) return;
-      const dmg = Math.max(1, Math.round(b.damage || 0));
-      const crit = dmg >= 16;
+      const value = Math.max(1, Math.round(dmg || 0));
+      const crit = value >= 16;
       const color = crit ? '#ffe066' : (target === this.crate ? target.modColor : '#dff3ff');
       this.texts.push({
         x: x + (Math.random() - 0.5) * 10,
         y: y - 6,
-        text: '-' + dmg,
+        text: '-' + value,
         color,
         size: crit ? 9.5 : 8,
         life: 34,
@@ -2093,8 +2295,8 @@
       this.shake = Math.max(this.shake, e.boss ? 22 : 6);
       TH.Audio.play('explosion');
       if (e.boss) {
-        this.toast('Матка роя уничтожена!', 'good');
-        this.banner = { title: 'МАТКА РОЯ ПАЛА', sub: 'Рой отступает...', timer: 180, maxTimer: 180, good: true };
+        this.toast((e.name || 'Матка роя') + ' уничтожена!', 'good');
+        this.banner = { title: (e.name || 'МАТКА РОЯ') + ' ПАЛА', sub: 'Рой отступает...', timer: 180, maxTimer: 180, good: true };
       }
     }
 

@@ -27,6 +27,7 @@
         waveValue: $('waveValue'),
         waveSub: $('waveSub'),
         soundBtn: $('soundBtn'),
+        slowBtn: $('slowBtn'),
         pauseBtn: $('pauseBtn'),
         startOverlay: $('startOverlay'),
         pauseOverlay: $('pauseOverlay'),
@@ -88,6 +89,9 @@
         const muted = TH.Audio.toggle();
         this.setMuted(muted);
       });
+      if (this.els.slowBtn) {
+        this.els.slowBtn.addEventListener('click', () => game.toggleSlow());
+      }
 
       document.querySelectorAll('.build-card').forEach((card) => {
         card.addEventListener('click', () => {
@@ -157,6 +161,20 @@
       if (!badge) return;
       badge.classList.toggle('is-on', !!on);
       badge.textContent = on ? 'АВТООГОНЬ' : 'РУЧНОЙ ОГОНЬ';
+    },
+
+    /** Индикатор слоу-снарядов. */
+    setSlow(on) {
+      const btn = this.els.slowBtn;
+      if (btn) {
+        btn.classList.toggle('is-slow', !!on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      const badge = document.getElementById('slowBadge');
+      if (badge) {
+        badge.hidden = !on;
+        badge.textContent = 'ЗАМЕДЛИТЕЛЬ −65%';
+      }
     },
 
     /** Подсветить бейдж модификатора при получении ящика. */
@@ -257,7 +275,8 @@
       this._setWidth(this.els.hpFill, p.hp / p.maxHp);
       this._setText(this.els.baseValue, Math.max(0, Math.ceil(b.hp)) + ' / ' + Math.round(b.maxHp));
       this._setWidth(this.els.baseFill, b.hp / b.maxHp);
-      this._setText(this.els.resValue, game.resources);
+      this._setText(this.els.resValue, Number.isInteger(game.resources)
+        ? game.resources : game.resources.toFixed(1));
       if (this.els.hpReadout) this.els.hpReadout.classList.toggle('is-critical', p.hp / p.maxHp < 0.3);
       if (this.els.baseReadout) this.els.baseReadout.classList.toggle('is-critical', b.hp / b.maxHp < 0.3);
 
@@ -283,9 +302,9 @@
       }
       this._setText(this.els.waveValue, waveValue);
       this._setText(this.els.waveSub, waveSub);
-      this._setText(this.els.resSub, game.getEnemiesLeft() && game.phase === 'wave'
-        ? 'волна ' + (game.waveIndex + 1)
-        : 'кристаллы');
+      this._setText(this.els.resSub, game.collectLeft > 0
+        ? 'сбор ' + Math.floor(game.collectCap - game.collectLeft) + '/' + game.collectCap
+        : 'лимит раунда');
 
       // Карточки построек.
       document.querySelectorAll('.build-card').forEach((card) => {
@@ -345,6 +364,13 @@
       if (this.els.soundBtn) {
         this.els.soundBtn.classList.toggle('is-muted', TH.Audio.muted);
       }
+      if (this.els.slowBtn) {
+        this.els.slowBtn.classList.toggle('is-slow', !!game.slowMode);
+        this.els.slowBtn.setAttribute('aria-pressed', game.slowMode ? 'true' : 'false');
+        this.els.slowBtn.disabled = game.phase === 'menu' || game.phase === 'won' || game.phase === 'lost';
+      }
+      const slowBadge = document.getElementById('slowBadge');
+      if (slowBadge) slowBadge.hidden = !game.slowMode;
     },
 
     _updateUpgrade(key, level, levelEl, costEl, game, levelText) {
