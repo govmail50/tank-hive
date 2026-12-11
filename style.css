@@ -1090,6 +1090,18 @@ kbd {
 }
 .touch-controls[hidden] { display: none !important; }
 
+/* Альбомный режим с полями по бокам: управление уходит в эти поля,
+   не перекрывая canvas. */
+.stage.tc-side { overflow: visible; }
+.stage.tc-side .tc-stick {
+  left: calc(-1 * var(--tc-side-left, 0px) + 14px);
+  bottom: 12px;
+}
+.stage.tc-side .tc-actions {
+  right: calc(-1 * var(--tc-side-right, 0px) + 12px);
+  bottom: 12px;
+}
+
 .tc-stick {
   position: absolute;
   left: 14px;

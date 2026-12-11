@@ -80,6 +80,8 @@
       // Автоогонь включён по умолчанию в сенсорном режиме.
       if (this.game && this.game.setAutoAim) this.game.setAutoAim(this.active);
       this._refreshButtons();
+      // После переключения режима stage может ещё не перестроиться.
+      requestAnimationFrame(() => this._resize());
     },
 
     reset() {
@@ -384,11 +386,32 @@
     },
 
     _resize() {
-      // Перерисовка легенды джойстика под новый размер.
       const stick = this.els.stick;
       if (!stick) return;
       const rect = stick.getBoundingClientRect();
       this.stickRadius = rect.width * 0.43;
+
+      // В альбомной ориентации по бокам сцены остаются чёрные поля.
+      // Если места достаточно, уводим джойстик и кнопки туда, чтобы
+      // они не закрывали игровое поле.
+      const stage = this.els.stage;
+      if (!stage) return;
+      const s = stage.getBoundingClientRect();
+      const left = s.left;
+      const right = Math.max(0, window.innerWidth - s.right);
+      const base = parseFloat(getComputedStyle(stage).getPropertyValue('--tc-base')) || 22;
+      const actionW = base * 2.15 * 3 + 12;
+      const stickW = base * 2.3 + 18;
+      const docked = this.active && this.game && this.game.isActive() &&
+        window.innerHeight <= 620 &&
+        left >= stickW + 20 &&
+        right >= actionW + 16;
+      stage.classList.toggle('tc-side', docked);
+      if (docked) {
+        stage.style.setProperty('--tc-side-left', left.toFixed(1) + 'px');
+        stage.style.setProperty('--tc-side-right', right.toFixed(1) + 'px');
+      }
+      this.controlsDocked = docked;
     },
 
     /* ------------------------------------------------------------------ */
@@ -402,6 +425,10 @@
           return;
         }
         this._refreshButtons();
+        this._layoutTick = (this._layoutTick || 0) + 1;
+        // Периодически пересчитываем боковые поля: старт, пауза,
+        // поворот экрана и fullscreen меняют геометрию сцены.
+        if (this._layoutTick % 30 === 0) this._resize();
         this._raf = requestAnimationFrame(tick);
       };
       this._raf = requestAnimationFrame(tick);
