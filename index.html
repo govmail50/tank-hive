@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#050a12">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Танковый Улей — Tank Hive</title>
-  <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники, 30 уровней с боссами.">
+  <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники, 30 уровней с боссами, лавовый сектор и второй щит матки.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -40,12 +40,17 @@
           <div class="readout-top"><span>Матка</span><b id="baseValue">650 / 650</b></div>
           <div class="meter meter-base"><i id="baseFill"></i></div>
         </div>
+        <div class="readout readout-shield" id="shieldReadout" hidden>
+          <div class="readout-top"><span>Щит</span><b id="shieldValue">600 / 600</b></div>
+          <div class="meter meter-shield"><i id="shieldFill"></i></div>
+          <div class="readout-sub" id="shieldSub">броня 6 — ремонт</div>
+        </div>
         <div class="readout readout-res">
           <div class="readout-top"><span>Ресурс</span><b id="resValue">18</b></div>
           <div class="readout-sub" id="resSub">кристаллы</div>
         </div>
         <div class="readout readout-wave">
-          <div class="readout-top"><span>Волна</span><b id="waveValue">0 / 8</b></div>
+          <div class="readout-top"><span>Волна</span><b id="waveValue">0 / 30</b></div>
           <div class="readout-sub" id="waveSub">подготовка</div>
         </div>
       </div>
@@ -130,15 +135,15 @@
             <div class="tc-row">
               <button class="tc-btn" data-tc-build="turret" type="button" aria-label="Турель">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5l9 5v13l-9 5-9-5V10Z" fill="rgba(95,233,255,.08)" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="17" r="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 17h9v3h-9z" fill="currentColor"/></svg>
-                <span>15</span>
+                <span>Турель 15</span>
               </button>
               <button class="tc-btn" data-tc-build="wall" type="button" aria-label="Барьер">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 9h24v6H4zM4 18h24v6H4z" fill="rgba(255,178,74,.1)" stroke="currentColor" stroke-width="1.5"/><path d="M4 9h8v6H4zM20 9h8v6h-8zM12 18h8v6h-8z" fill="currentColor" opacity=".6"/></svg>
-                <span>6</span>
+                <span>Барьер 6</span>
               </button>
               <button class="tc-btn" data-tc-build="drone" type="button" aria-label="Мини-танк">
                 <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6l10 14-10 6-10-6Z" fill="rgba(126,240,200,.1)" stroke="currentColor" stroke-width="1.5"/><path d="M13 15h7v3h-7z" fill="currentColor"/><circle cx="16" cy="17" r="2.2" fill="currentColor"/></svg>
-                <span>20</span>
+                <span>Мини 20</span>
               </button>
             </div>
             <div class="tc-row">
@@ -186,13 +191,13 @@
           <div class="overlay-card start-card">
             <div class="eyebrow"><i></i> ПРОТОКОЛ «УЛЕЙ» · АКТИВЕН</div>
             <h2 class="display-title"><span>Танковый</span><span>Улей</span></h2>
-            <p class="lead">Один танк. Одна матка. Тридцать уровней роя, каждый пятый — босс. Собирайте кристаллы гусеницами, стройте оборону и не дайте пробить ядро.</p>
+            <p class="lead">Один танк. Одна матка. Тридцать уровней роя, каждый пятый — босс. После 21-й волны — лавовый сектор, гранатомётчики и второй щит. Собирайте кристаллы, стройте оборону и не дайте пробить ядро.</p>
 
             <div class="brief-grid">
               <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним; у каждого уровня свой лимит</span></div>
               <div class="brief-item"><b>02</b><span>Ставьте <em>турели</em> и барьеры за ресурс</span></div>
               <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат двойной или тройной выстрел</span></div>
-              <div class="brief-item"><b>04</b><span>Переживите <em>30 уровней</em>. На 5, 10, 15, 20, 25 и 30 — боссы</span></div>
+              <div class="brief-item"><b>04</b><span>Переживите <em>30 уровней</em>; после 21-й — лава и <em>2-й щит</em> матки</span></div>
             </div>
 
             <div class="control-chips chips-desktop">

@@ -101,7 +101,28 @@ TH.CFG = {
   BASE: {
     radius: 27,
     hp: 650,
-    maxHp: 650
+    maxHp: 650,
+    // Второй щит появляется после 21-й волны, на лавовой карте.
+    shieldHp: 600
+  },
+
+  /* Поздняя кампания: усиление атак и переход на вторую карту. */
+  LATE: {
+    damageWave: 18,        // с 18-й волны выстрелы врагов сильнее
+    damageMult: 1.25,      // +25%
+    lavaWave: 22,          // после 21-й волны — карта с лавой
+    // С 22-й волны к каждому танку приставляется пехотинец с гранатой.
+    escortFromWave: 22,
+    // После перехода на лаву давление выше: щит нужен, чтобы выжить.
+    lavaDamageMult: 1.5
+  },
+
+  /* Урон по боссу: мини-танки — главный источник, турели на 15% слабее. */
+  BOSS_DAMAGE: {
+    drone: 2.4,            // 6 × 2.4 = 14.4
+    turret: 1.36,          // 9 × 1.36 = 12.24 = 85% от мини-танка
+    player: 1,
+    base: 1
   },
 
   ECONOMY: {
@@ -124,6 +145,7 @@ TH.CFG = {
     speed: 1.7,
     range: 30,                // дистанция, с которой он чинит
     hpPerTick: 0.55,          // HP цели за тик
+    shieldHealMult: 2.2,      // щит с 6-й бронёй лечится в 2.2 раза быстрее
     costPerHp: 0.1,           // 0.5 кристалла за 5 HP
     life: 60 * 25             // живёт 25 секунд
   },
@@ -264,8 +286,8 @@ TH.CFG = {
     armor: {
       name: 'Броня',
       hotkey: '5',
-      costs: [25, 40, 60, 85],
-      max: 5,
+      costs: [25, 40, 60, 85, 120, 160],
+      max: 6,
       icon: 'armor'
     },
     speed: {
@@ -364,13 +386,31 @@ TH.CFG = {
       color: '#ff6fae',
       accent: '#ffc6e2',
       score: 5
+    },
+    grenadier: {
+      name: 'Пехотинец',
+      hp: 26,
+      speed: 1.35,
+      radius: 6,
+      damage: 9,
+      range: 235,
+      fireCd: 138,
+      bulletSpeed: 4.4,
+      bounty: 2,
+      color: '#ffb15c',
+      accent: '#ffe0b0',
+      score: 12,
+      infantry: true,
+      grenade: true,
+      grenadeRadius: 46,
+      grenadeDamage: 10
     }
   },
 
   WAVES: buildWaves(),
 
-  PREP_TIME: 22,
-  BETWEEN_WAVES: 18,
+  PREP_TIME: 17.6,
+  BETWEEN_WAVES: 14.4,
   MAX_PARTICLES: 420
 };
 
@@ -379,7 +419,8 @@ TH.TILE = {
   BRICK: 1,
   STEEL: 2,
   CRYSTAL: 3,
-  SPAWN: 4
+  SPAWN: 4,
+  LAVA: 5
 };
 
 TH.COLORS = {
@@ -396,6 +437,10 @@ TH.COLORS = {
   crystal: '#4fe7ff',
   crystalLight: '#c8fbff',
   crystalDeep: '#147fbd',
+  lava: '#ff5a1f',
+  lavaDeep: '#7a1408',
+  lavaGlow: '#ffb347',
+  lavaFloor: '#1a0d12',
   player: '#ffb24a',
   playerLight: '#ffe0a3',
   playerDark: '#8c4f16',

@@ -77,6 +77,8 @@
       this.cratesFound = 0;
       this.crate = null;              // ящик модификатора текущей волны
       this.crateNext = 'double';
+      this.lavaMap = false;           // после 21-й волны включается лавовая карта
+      this.baseShieldRepair = false;  // лечение щита доступно только с 6-й бронёй
       this.lastHitBy = new Map();
       this.lastHitTick = new Map();
       this._turretAim = new Map();
@@ -101,7 +103,9 @@
       this.base = {
         type: 'base', team: 'player', x: bx, y: by, r: CFG.BASE.radius,
         hp: CFG.BASE.hp, maxHp: CFG.BASE.maxHp, alive: true,
-        hitFlash: 0, angle: -Math.PI / 2, turretAngle: -Math.PI / 2,
+        shieldActive: false, shield: 0, shieldMax: 0,
+        hitFlash: 0, shieldFlash: 0,
+        angle: -Math.PI / 2, turretAngle: -Math.PI / 2,
         fireCd: 0, muzzleFlash: 0, spin: 0
       };
       this.player = {
@@ -128,6 +132,111 @@
       return 25;
     }
 
+    /** Множитель урона выстрелов врагов: 18-я волна и лавовый сектор. */
+    waveDamageMult(wave) {
+      let m = wave >= CFG.LATE.damageWave ? CFG.LATE.damageMult : 1;
+      if (wave >= CFG.LATE.lavaWave) m *= CFG.LATE.lavaDamageMult;
+      return m;
+    }
+
+    /** Второй щит матки: появляется на лавовой карте после 21-й волны. */
+    activateBaseShield() {
+      const b = this.base;
+      b.shieldActive = true;
+      b.shieldMax = CFG.BASE.shieldHp;
+      b.shield = b.shieldMax;
+      b.shieldFlash = 18;
+      this.baseShieldRepair = this.upgrades.armor >= 6;
+    }
+
+    canRepairShield() {
+      return !!this.baseShieldRepair && this.base.shieldActive &&
+        this.base.shield < this.base.shieldMax;
+    }
+
+    /**
+     * Переход на вторую карту. Постройки остаются в старом секторе,
+     * матка и танк переносятся в центр, экономика и прокачка сохраняются.
+     */
+    switchMap(theme) {
+      const b = this.base;
+      const p = this.player;
+      const oldCrate = this.crate;
+      this.seed = (this.seed + 0x9e3779b9 + this.waveIndex * 7919) >>> 0;
+      this.map = new TH.GameMap(this.seed, { theme });
+      this.spawnPulse = new Array(this.map.spawns.length).fill(0);
+      this.spawnOrder = [];
+      this.spawnCursor = 0;
+      this.spawnQueue = [];
+      if (oldCrate) oldCrate.alive = false;
+      this.crate = null;
+      this.entities = this.entities.filter(e => e === b || e === p);
+      this.bullets = [];
+      this.particles = [];
+      this.rings = [];
+      this.texts = [];
+      this._turretAim = new Map();
+
+      b.x = W / 2;
+      b.y = H / 2;
+      b.hitFlash = 0;
+      b.shieldFlash = 0;
+      p.x = W / 2;
+      p.y = H / 2 + 82;
+      p.bodyAngle = -Math.PI / 2;
+      p.turretAngle = -Math.PI / 2;
+      p.fireCd = 0;
+      p.collectCd = 0;
+      if (!p.alive) {
+        p.alive = true;
+        p.hp = p.maxHp;
+        p.respawnTimer = 0;
+        p.invuln = 60;
+      }
+      this.lavaMap = theme === 'lava';
+      if (this.lavaMap) {
+        this.activateBaseShield();
+        this.toast('Сектор 2: лавовая карта. У матки второй щит.', 'bad');
+      }
+      this.banner = {
+        title: this.lavaMap ? 'СЕКТОР 2 · ЛАВА' : 'НОВЫЙ СЕКТОР',
+        sub: this.lavaMap ? 'Щит матки активирован' : 'Карта изменена',
+        timer: 180,
+        maxTimer: 180,
+        danger: true
+      };
+      this.shake = Math.max(this.shake, 10);
+      TH.Audio.play('wave');
+    }
+
+    /** Урон по матке: сначала второй щит, затем корпус. */
+    damageBase(amount) {
+      const b = this.base;
+      if (!b.alive) return 0;
+      let dmg = Math.max(0, amount);
+      if (b.shieldActive && b.shield > 0) {
+        const absorbed = Math.min(b.shield, dmg);
+        b.shield -= absorbed;
+        dmg -= absorbed;
+        b.shieldFlash = 10;
+        this.burst(b.x, b.y, '#8fd8ff', 6, 2.4, 2, 18);
+        this.shake = Math.max(this.shake, 3);
+        if (b.shield <= 0) {
+          b.shield = 0;
+          this.toast('Щит матки пробит!', 'bad');
+          this.ring(b.x, b.y, '#8fd8ff', 74, 34, 3);
+          TH.Audio.play('baseHit');
+        }
+      }
+      if (dmg > 0) {
+        b.hp -= dmg;
+        b.hitFlash = 8;
+        this.baseFlash = 8;
+      }
+      this.shake = Math.max(this.shake, 8);
+      return dmg;
+    }
+
     start() {
       if (this.phase === 'won' || this.phase === 'lost') {
         this.reset((Math.random() * 0x7fffffff) | 0);
@@ -138,7 +247,7 @@
       this.waveTimer = CFG.PREP_TIME * 60;
       this.collectCap = this.collectCapFor(1);
       this.collectLeft = this.collectCap;
-      this.banner = { title: 'ПОДГОТОВКА', sub: 'Волна 1 через ' + CFG.PREP_TIME + ' сек', timer: 170, maxTimer: 170 };
+      this.banner = { title: 'ПОДГОТОВКА', sub: 'Волна 1 через ' + Math.round(CFG.PREP_TIME) + ' сек', timer: 170, maxTimer: 170 };
       this.gameOverShown = false;
       this.toast('Волна 1 приближается. Стройте и собирайте ресурс.', 'info');
       TH.Audio.init();
@@ -485,6 +594,8 @@
       this.elapsedTicks++;
       this.shake *= 0.88;
       this.baseFlash = Math.max(0, this.baseFlash - 1);
+      if (this.base.hitFlash > 0) this.base.hitFlash--;
+      if (this.base.shieldFlash > 0) this.base.shieldFlash--;
       for (let i = 0; i < this.spawnPulse.length; i++) {
         if (this.spawnPulse[i] > 0) this.spawnPulse[i]--;
       }
@@ -581,13 +692,19 @@
             this.waveIndex++;
             this.collectCap = this.collectCapFor(this.waveIndex + 1);
             this.collectLeft = this.collectCap;
+            if (this.waveIndex === CFG.LATE.lavaWave - 1 && !this.lavaMap) {
+              this.switchMap('lava');
+            }
             this.phase = 'prep';
             this.waveTimer = CFG.BETWEEN_WAVES * 60;
             this.banner = {
               title: 'ВОЛНА ' + (this.waveIndex + 1),
-              sub: 'через ' + CFG.BETWEEN_WAVES + ' сек',
+              sub: this.lavaMap
+                ? 'лавовый сектор · через ' + Math.round(CFG.BETWEEN_WAVES) + ' сек'
+                : 'через ' + Math.round(CFG.BETWEEN_WAVES) + ' сек',
               timer: 150,
-              maxTimer: 150
+              maxTimer: 150,
+              danger: this.lavaMap
             };
           }
         }
@@ -937,6 +1054,10 @@
       if (kind === 'armor') {
         this.player.maxHp += 22;
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 22);
+        this.baseShieldRepair = this.upgrades.armor >= 6;
+        if (this.baseShieldRepair && this.base.shieldActive) {
+          this.toast('Защита 6: ремонтник может лечить щит матки', 'good');
+        }
       }
       this.addText(this.player.x, this.player.y - 30, def.name.toUpperCase() + ' +', '#ffe08a', 13);
       this.ring(this.player.x, this.player.y, '#ffe08a', 42, 26, 2);
@@ -1134,8 +1255,9 @@
     findRepairTarget(from) {
       let best = null;
       let bestD = Infinity;
-      const consider = (e, weight) => {
-        if (!e || !e.alive || e.hp >= e.maxHp) return;
+      const consider = (e, weight, allowFullHp) => {
+        if (!e || !e.alive) return;
+        if (!allowFullHp && e.hp >= e.maxHp) return;
         const d = U.dist(from.x, from.y, e.x, e.y) + (weight || 0);
         if (d < bestD) {
           bestD = d;
@@ -1143,6 +1265,12 @@
         }
       };
       consider(this.base, -40);
+      if (this.base.alive && this.base.shieldActive &&
+        this.upgrades.armor >= 6 && this.base.shield < this.base.shieldMax &&
+        this.base.hp >= this.base.maxHp) {
+        // Корпус цел, но щит повреждён — ремонтнику есть работа.
+        consider(this.base, -40, true);
+      }
       for (const e of this.entities) {
         if (!e.alive || e.team !== 'player') continue;
         if (e.type === 'wall') consider(e, 0);
@@ -1189,11 +1317,18 @@
           r.bodyAngle = U.rotateTowards(r.bodyAngle, U.angleTo(r.x, r.y, target.x, target.y), 0.2);
           r.targetState = target;
           const heal = cfg.hpPerTick * (1 + (target === this.base ? 0.5 : 0));
-          // Ремонт платный: 0.5 кристалла за каждые 5 HP.
-          const cost = heal * cfg.costPerHp;
+          const shieldTarget = target === this.base && this.canRepairShield();
+          const shieldHeal = shieldTarget ? heal * cfg.shieldHealMult : 0;
+          // Ремонт платный: 0.5 кристалла за каждые 5 HP/щита.
+          const cost = (shieldTarget ? shieldHeal : heal) * cfg.costPerHp;
           if (this.resources >= cost) {
             this.resources -= cost;
-            target.hp = Math.min(target.maxHp, target.hp + heal);
+            if (shieldTarget) {
+              this.base.shield = Math.min(this.base.shieldMax, this.base.shield + shieldHeal);
+              this.base.shieldFlash = 8;
+            } else {
+              target.hp = Math.min(target.maxHp, target.hp + heal);
+            }
           } else if (!this._repairWarn || this.tick - this._repairWarn > 180) {
             this._repairWarn = this.tick;
             this.toast('Ремонтнику не хватает ресурса', 'bad');
@@ -1443,7 +1578,7 @@
             const muzzle = this.muzzlePoint(d, 16);
             this.spawnBullet({
               x: muzzle.x, y: muzzle.y, angle: d.angle,
-              speed: 9.5, damage: CFG.BUILD.drone.damage * (this.slowMode ? CFG.SLOW.mult : 1),
+              speed: 9.5, damage: (CFG.BUILD.drone.damage + this.upgrades.damage * 2) * (this.slowMode ? CFG.SLOW.mult : 1),
               team: 'player', ownerId: d.id || ('drone' + d.x + d.y),
               color: this.slowMode ? '#9fd4ff' : '#86f6d2', radius: this.slowMode ? 2.8 : 2.2,
               kind: 'drone', source: 'drone', slow: this.slowMode
@@ -1483,6 +1618,34 @@
       this.spawnPulse[spawn.id] = 34;
       this.ring(px, py, def.color, 40, 26, 2.5);
       this.burst(px, py, def.color, 8, 2.6, 2, 22);
+
+      // После 21-й волны каждый танк идёт с одним пехотинцем-гранатомётчиком.
+      if (type !== 'mini' && type !== 'grenadier' &&
+        this.waveIndex + 1 >= CFG.LATE.escortFromWave) {
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const spots = [
+          [side * (def.radius + 12), 0],
+          [-side * (def.radius + 12), 0],
+          [0, def.radius + 12],
+          [0, -(def.radius + 12)],
+          [side * (def.radius + 6), 12],
+          [-side * (def.radius + 6), -12]
+        ];
+        let gx = px;
+        let gy = py;
+        for (const [ox, oy] of spots) {
+          const nx = U.clamp(px + ox, 24, W - 24);
+          const ny = U.clamp(py + oy, 24, H - 24);
+          if (this.canOccupy({ r: 6 }, nx, ny)) {
+            gx = nx;
+            gy = ny;
+            break;
+          }
+        }
+        const escort = this._makeEnemy('grenadier', gx, gy, {});
+        escort.spawnFade = 30;
+        this.entities.push(escort);
+      }
     }
 
     _makeEnemy(type, x, y, opts) {
@@ -1545,12 +1708,13 @@
       }
       this.banner = {
         title: 'ВОЛНА ' + (this.waveIndex + 1) + ' / ' + CFG.WAVES.length,
-        sub: cfg.title,
+        sub: cfg.title + (waveNo === CFG.LATE.damageWave ? ' · атака +25%' : ''),
         timer: 190,
         maxTimer: 190,
         danger: true
       };
-      this.toast('Волна ' + (this.waveIndex + 1) + ': ' + cfg.title, 'bad');
+      this.toast('Волна ' + (this.waveIndex + 1) + ': ' + cfg.title +
+        (waveNo === CFG.LATE.damageWave ? ' — выстрелы врагов +25%' : ''), 'bad');
       TH.Audio.play('wave');
       this.shake = Math.max(this.shake, 5);
     }
@@ -1650,6 +1814,7 @@
     repairNeed() {
       let need = 0;
       if (this.base.alive && this.base.hp < this.base.maxHp) need += this.base.maxHp - this.base.hp;
+      if (this.canRepairShield()) need += this.base.shieldMax - this.base.shield;
       for (const e of this.entities) {
         if (!e.alive || e.team !== 'player') continue;
         if ((e.type === 'wall' || e.type === 'turret') && e.hp < e.maxHp) need += e.maxHp - e.hp;
@@ -1888,6 +2053,13 @@
         }
         if (!hardBlock) nose = this.blockingAhead(e, 40);
 
+        // Долго не может сдвинуться — вытаскиваем к свободному кольцу
+        // у матки, иначе одна застрявшая машина держит всю волну.
+        if (e.stuck > 60) {
+          this._relocateEnemy(e);
+          e.stuck = 0;
+        }
+
         // Крупные союзные танки роя пропускаем, мелким не мешаем друг друга.
         const push = this.queuePush(e, n);
         if (push) this.moveEntity(e, push.x, push.y);
@@ -2003,12 +2175,21 @@
             e.path = null;
             if (!this._nudgeEnemy(e)) {
               // Пробуем сместиться в любую свободную сторону.
+              let moved = false;
               for (let i = 0; i < 12; i++) {
                 const a = (i / 12) * Math.PI * 2 + (e.wobble || 0);
                 const nx = e.x + Math.cos(a) * 8;
                 const ny = e.y + Math.sin(a) * 8;
-                if (this.canOccupy(e, nx, ny)) { e.x = nx; e.y = ny; break; }
+                if (this.canOccupy(e, nx, ny)) {
+                  e.x = nx;
+                  e.y = ny;
+                  moved = true;
+                  break;
+                }
               }
+              // Застрял в лаве/стене и не может даже сдвинуться —
+              // переносим к свободной точке у матки, иначе волна зависнет.
+              if (!moved) this._relocateEnemy(e);
             }
             e.idleChecks = 0;
           }
@@ -2032,6 +2213,27 @@
         e.y = ny;
         e.bodyAngle = U.rotateTowards(e.bodyAngle, a, 0.2);
         return true;
+      }
+      return false;
+    }
+
+    /** Аварийный перенос застрявшего врага на свободное кольцо у матки. */
+    _relocateEnemy(e) {
+      for (let ring = 3; ring <= 12; ring++) {
+        const radius = ring * TILE;
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2 + (e.wobble || 0);
+          const nx = this.base.x + Math.cos(a) * radius;
+          const ny = this.base.y + Math.sin(a) * radius;
+          if (!this.canOccupy(e, nx, ny)) continue;
+          e.x = nx;
+          e.y = ny;
+          e.path = null;
+          e.pathTimer = 0;
+          e.stuck = 0;
+          e.idleChecks = 0;
+          return true;
+        }
       }
       return false;
     }
@@ -2068,11 +2270,30 @@
       const def = CFG.ENEMY_TYPES[e.enemyType];
       const muzzle = this.muzzlePoint(e, e.r + 9);
       const shots = e.boss ? 3 : 1;
+      const waveMult = this.waveDamageMult(this.waveIndex + 1);
+      if (def.grenade) {
+        // Пехотинец бросает гранату: взрыв бьёт по площади.
+        this.spawnBullet({
+          x: muzzle.x, y: muzzle.y, angle,
+          speed: e.bulletSpeed, damage: 0,
+          team: 'enemy', ownerId: e,
+          color: '#ffb15c', radius: 4.2,
+          kind: 'grenade', life: 120,
+          grenade: true,
+          explodeRadius: def.grenadeRadius,
+          explodeDamage: def.grenadeDamage * waveMult
+        });
+        e.fireCd = Math.round(def.fireCd * (0.86 + Math.random() * 0.28));
+        e.shots++;
+        this.burst(muzzle.x, muzzle.y, def.color, 3, 1.8, 2, 10);
+        TH.Audio.play('enemyShoot');
+        return;
+      }
       for (let i = 0; i < shots; i++) {
         const a = angle + (i - (shots - 1) / 2) * 0.16;
         this.spawnBullet({
           x: muzzle.x, y: muzzle.y, angle: a,
-          speed: e.bulletSpeed, damage: e.damage,
+          speed: e.bulletSpeed, damage: e.damage * waveMult,
           team: 'enemy', ownerId: e,
           color: def.color, radius: e.boss ? 4.2 : 2.8,
           kind: e.enemyType
@@ -2099,7 +2320,7 @@
             dist: d
           };
         }
-        if (ti.tile.type === T.STEEL) {
+        if (ti.tile.type === T.STEEL || ti.tile.type === T.LAVA) {
           return { kind: 'steel', x: px, y: py, dist: d };
         }
         for (const other of this.entities) {
@@ -2127,10 +2348,13 @@
         speed: opts.speed, damage: opts.damage,
         team: opts.team, ownerId: opts.ownerId,
         color: opts.color, radius: opts.radius || 2.5,
-        kind: opts.kind || 'bullet', life: 130,
+        kind: opts.kind || 'bullet', life: opts.life || 130,
         // Чем стреляли: 'player' | 'turret' | 'drone' | 'base'
         source: opts.source || opts.kind || 'bullet',
-        slow: !!opts.slow
+        slow: !!opts.slow,
+        grenade: !!opts.grenade,
+        explodeRadius: opts.explodeRadius || 0,
+        explodeDamage: opts.explodeDamage || 0
       });
     }
 
@@ -2151,8 +2375,10 @@
             break;
           }
           const ti = this.map.tileAtPixel(b.x, b.y);
-          if (ti && (ti.tile.type === T.BRICK || ti.tile.type === T.STEEL)) {
-            if (ti.tile.type === T.BRICK) {
+          if (ti && !b.grenade && this.map.isSolidType(ti.tile.type)) {
+            if (b.grenade) {
+              this.explodeGrenade(b);
+            } else if (ti.tile.type === T.BRICK) {
               const result = this.map.damageTile(ti.x, ti.y, 1);
               this.burst(b.x, b.y, result === 'destroyed' ? '#d08a61' : '#a96b4b',
                 result === 'destroyed' ? 9 : 4, 2.4, 2, 18);
@@ -2175,9 +2401,48 @@
           }
         }
         b.life--;
-        if (b.life <= 0) b.dead = true;
+        if (b.life <= 0) {
+          if (b.grenade) this.explodeGrenade(b);
+          b.dead = true;
+        }
       }
       this.bullets = bullets.filter(b => !b.dead);
+    }
+
+    /** Взрыв гранаты пехотинца: урон по площади с падением к краю. */
+    explodeGrenade(b) {
+      if (b.exploded) return;
+      b.exploded = true;
+      const radius = b.explodeRadius || 46;
+      const damage = b.explodeDamage || 10;
+      this.explosion(b.x, b.y, 24, '#ffb15c');
+      this.ring(b.x, b.y, '#ffc36a', radius * 2.2, 24, 3);
+      this.shake = Math.max(this.shake, 7);
+      TH.Audio.play('explosion');
+
+      const hitOne = (target, isBase) => {
+        if (!target || !target.alive) return;
+        const d = U.dist(b.x, b.y, target.x, target.y);
+        const reach = radius + (target.r || 0);
+        if (d > reach) return;
+        const falloff = 1 - 0.55 * (d / reach);
+        const dmg = damage * falloff;
+        if (target === this.player) this.damagePlayer(dmg, b.x, b.y);
+        else if (isBase) this.damageBase(dmg);
+        else {
+          target.hp -= dmg;
+          target.hitFlash = 6;
+          if (target.hp <= 0) this.destroyStructure(target);
+        }
+      };
+      hitOne(this.player, false);
+      hitOne(this.base, true);
+      for (const e of this.entities) {
+        if (!e.alive || e.team !== 'player') continue;
+        if (e.type !== 'turret' && e.type !== 'wall' && e.type !== 'drone' &&
+          e.type !== 'collector' && e.type !== 'repairman') continue;
+        hitOne(e, false);
+      }
     }
 
     bulletHitEntity(b) {
@@ -2207,6 +2472,10 @@
       // Вражеский снаряд.
       if (this.player.alive && U.dist2(b.x, b.y, this.player.x, this.player.y) <=
         (this.player.r + b.radius) * (this.player.r + b.radius)) {
+        if (b.grenade) {
+          this.explodeGrenade(b);
+          return true;
+        }
         this.damagePlayer(b.damage, b.x, b.y);
         this.burst(b.x, b.y, '#ff8c69', 4, 2, 1.8, 12);
         this.bulletDead(b);
@@ -2214,11 +2483,15 @@
       }
       if (this.base.alive && U.dist2(b.x, b.y, this.base.x, this.base.y) <=
         (this.base.r + b.radius) * (this.base.r + b.radius)) {
-        this.base.hp -= b.damage;
-        this.base.hitFlash = 8;
-        this.baseFlash = 8;
+        if (b.grenade) {
+          this.explodeGrenade(b);
+          return true;
+        }
+        const shielded = this.base.shieldActive && this.base.shield > 0;
+        this.damageBase(b.damage);
+        this.base.hitFlash = shielded ? 0 : 8;
         this.shake = Math.max(this.shake, 8);
-        this.burst(b.x, b.y, '#7ff0ff', 7, 2.6, 2.2, 20);
+        this.burst(b.x, b.y, shielded ? '#8fd8ff' : '#7ff0ff', 7, 2.6, 2.2, 20);
         TH.Audio.play('baseHit');
         if (TH.UI) TH.UI.flashDamage(true);
         this.bulletDead(b);
@@ -2228,6 +2501,10 @@
         if (!e.alive || e.team !== 'player') continue;
         if (e.type !== 'turret' && e.type !== 'wall' && e.type !== 'drone') continue;
         if (U.dist2(b.x, b.y, e.x, e.y) <= (e.r + b.radius) * (e.r + b.radius)) {
+          if (b.grenade) {
+            this.explodeGrenade(b);
+            return true;
+          }
           e.hp -= b.damage;
           e.hitFlash = 6;
           this.burst(b.x, b.y, e.type === 'wall' ? '#c98d62' : '#7fe9ff', 4, 2, 1.8, 12);
@@ -2245,8 +2522,14 @@
     }
 
     hitEnemy(e, b) {
+      // По боссу мини-танки бьют сильнее всех, турели — на 15% слабее.
+      let baseDamage = b.damage;
+      if (e.boss) {
+        const mult = CFG.BOSS_DAMAGE[b.source] || 1;
+        baseDamage *= mult;
+      }
       // Броня босса: 62% урона гасится.
-      const dmg = b.damage * (1 - (e.armor || 0));
+      const dmg = baseDamage * (1 - (e.armor || 0));
       e.hp -= dmg;
       e.hitFlash = 6;
       if (!this.lastHitBy) this.lastHitBy = new Map();

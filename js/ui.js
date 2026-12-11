@@ -22,6 +22,10 @@
         baseReadout: document.querySelector('.readout-base'),
         baseFill: $('baseFill'),
         baseValue: $('baseValue'),
+        shieldReadout: $('shieldReadout'),
+        shieldFill: $('shieldFill'),
+        shieldValue: $('shieldValue'),
+        shieldSub: $('shieldSub'),
         resValue: $('resValue'),
         resSub: $('resSub'),
         waveValue: $('waveValue'),
@@ -275,6 +279,21 @@
       this._setWidth(this.els.hpFill, p.hp / p.maxHp);
       this._setText(this.els.baseValue, Math.max(0, Math.ceil(b.hp)) + ' / ' + Math.round(b.maxHp));
       this._setWidth(this.els.baseFill, b.hp / b.maxHp);
+      if (this.els.shieldReadout) {
+        const showShield = !!b.shieldActive && b.shieldMax > 0;
+        this.els.shieldReadout.hidden = !showShield;
+        if (showShield) {
+          this._setText(this.els.shieldValue,
+            Math.max(0, Math.ceil(b.shield)) + ' / ' + Math.round(b.shieldMax));
+          this._setWidth(this.els.shieldFill, b.shield / b.shieldMax);
+          this.els.shieldReadout.classList.toggle('is-critical', b.shield / b.shieldMax < 0.25);
+          if (this.els.shieldSub) {
+            this._setText(this.els.shieldSub, game.upgrades.armor >= 6
+              ? 'броня 6 · ремонт'
+              : 'нужна броня 6');
+          }
+        }
+      }
       this._setText(this.els.resValue, Number.isInteger(game.resources)
         ? game.resources : game.resources.toFixed(1));
       if (this.els.hpReadout) this.els.hpReadout.classList.toggle('is-critical', p.hp / p.maxHp < 0.3);
@@ -376,7 +395,7 @@
     _updateUpgrade(key, level, levelEl, costEl, game, levelText) {
       const def = CFG.UPGRADES[key];
       const max = level >= def.costs.length;
-      this._setText(levelEl, max ? 'макс · ' + (level + 1) + ' ур.' : levelText);
+      this._setText(levelEl, max ? 'макс · ' + level + ' ур.' : levelText);
       if (costEl) {
         if (max) {
           costEl.innerHTML = 'MAX';

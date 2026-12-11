@@ -150,6 +150,16 @@ button { font-family: inherit; }
 }
 .readout:first-child { border-left: 0; padding-left: 0; }
 .readout-hp, .readout-base { width: 128px; flex: 0 1 128px; }
+.readout-shield { width: 112px; flex: 0 1 112px; }
+.readout-shield[hidden] { display: none !important; }
+.meter-shield i {
+  background: linear-gradient(90deg, #5b9dff, #bfe6ff);
+  box-shadow: 0 0 10px rgba(143, 216, 255, 0.55);
+}
+.readout-shield.is-critical .meter-shield i {
+  background: linear-gradient(90deg, #ff7a45, #ffd166);
+  box-shadow: 0 0 10px rgba(255, 122, 69, 0.55);
+}
 .readout-top {
   display: flex;
   align-items: baseline;
@@ -906,6 +916,7 @@ kbd {
     border-top: 1px solid rgba(95, 233, 255, 0.09);
   }
   .readout-hp, .readout-base { flex: 1 1 0; width: auto; }
+  .readout-shield { flex: 1 1 0; width: auto; }
   .readout-res, .readout-wave { flex: 0 0 80px; }
   .stage { width: min(960px, 100%, calc((100vh - 310px) * 4 / 3)); }
   .stage-caption { width: 100%; }
@@ -924,6 +935,7 @@ kbd {
   }
   .readout { padding-left: 7px; }
   .readout-hp, .readout-base { flex: 1 1 0; width: auto; }
+  .readout-shield { flex: 1 1 0; width: auto; }
   .brand-text h1 { font-size: 17px; }
   .brand-text p { display: none; }
   .brand-sigil { width: 32px; height: 32px; }
@@ -1301,6 +1313,7 @@ kbd {
   }
   .readout { padding-left: 6px; }
   .readout-hp, .readout-base { flex: 0 1 74px; width: 74px; min-width: 46px; }
+  .readout-shield { flex: 0 1 74px; width: 74px; min-width: 46px; }
   .readout-top { font-size: 6.5px; letter-spacing: 0.08em; }
   .readout-top b { font-size: 7.5px; }
   .meter { margin-top: 2px; height: 3px; }
@@ -1375,6 +1388,7 @@ kbd {
 @media (max-height: 460px) and (pointer: coarse) {
   .brand-text h1 { font-size: 11px; }
   .readout-hp, .readout-base { flex: 0 1 56px; width: 56px; }
+  .readout-shield { flex: 0 1 56px; width: 56px; }
   .readout-top b { font-size: 7px; }
   .readout-res { flex: 0 0 36px; width: 36px; }
   .readout-res .readout-top b { font-size: 10px; }

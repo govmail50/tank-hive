@@ -139,10 +139,19 @@
           } else if (tile.type === T.BRICK) {
             this._drawFloor(g, px, py, v, x, y);
             this._drawBrickTile(g, px, py, tile, v);
+          } else if (tile.type === T.LAVA) {
+            this._drawFloor(g, px, py, v, x, y);
+            this._drawLavaTile(g, px, py, v, tile);
           } else {
             this._drawFloor(g, px, py, v, x, y);
           }
         }
+      }
+
+      // Лавовая карта: тёплый пепельный оттенок поверх обычного пола.
+      if (map.theme === 'lava') {
+        g.fillStyle = 'rgba(95, 18, 10, 0.12)';
+        g.fillRect(0, 0, W, H);
       }
 
       // Сетка.
@@ -205,6 +214,42 @@
         g.lineTo(px + 14, py + 15);
         g.stroke();
       }
+    }
+
+    /** Лавовая клетка: тёмная корка, светящиеся трещины и пузыри. */
+    _drawLavaTile(g, px, py, v, tile) {
+      g.fillStyle = C.lavaFloor;
+      g.fillRect(px, py, TILE, TILE);
+      const grad = g.createLinearGradient(px, py, px + TILE, py + TILE);
+      grad.addColorStop(0, 'rgba(255,90,31,0.22)');
+      grad.addColorStop(0.5, 'rgba(255,165,60,0.1)');
+      grad.addColorStop(1, 'rgba(122,20,8,0.34)');
+      g.fillStyle = grad;
+      g.fillRect(px, py, TILE, TILE);
+
+      g.strokeStyle = 'rgba(255,120,35,' + (0.5 + v * 0.35) + ')';
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.moveTo(px + 1, py + 6 + v * 4);
+      g.lineTo(px + 8, py + 10 + v * 2);
+      g.lineTo(px + 13, py + 8);
+      g.lineTo(px + 18, py + 14 + v * 3);
+      g.lineTo(px + 23, py + 11);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(px + 4 + v * 4, py + 20);
+      g.lineTo(px + 10, py + 16);
+      g.lineTo(px + 17, py + 19);
+      g.stroke();
+
+      g.fillStyle = 'rgba(255,190,85,' + (0.55 + v * 0.4) + ')';
+      g.beginPath();
+      g.arc(px + 6 + v * 10, py + 13 + v * 5, 1.4, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(255,80,25,0.7)';
+      g.beginPath();
+      g.arc(px + 17 - v * 6, py + 7 + v * 6, 1, 0, Math.PI * 2);
+      g.fill();
     }
 
     _drawSteelTile(g, px, py, v) {
@@ -415,6 +460,31 @@
       ctx.beginPath();
       ctx.arc(0, 0, 82, 0, Math.PI * 2);
       ctx.fill();
+
+      // Второй щит: голубая сфера, гаснущая по мере урона.
+      if (b.shieldActive && b.alive) {
+        const ratio = b.shieldMax > 0 ? Math.max(0, b.shield / b.shieldMax) : 0;
+        const flash = b.shieldFlash > 0 ? b.shieldFlash / 10 : 0;
+        ctx.strokeStyle = 'rgba(143,216,255,' + (0.18 + ratio * 0.5 + flash * 0.3) + ')';
+        ctx.lineWidth = 1.8 + flash * 2;
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 52 + Math.sin(t * 0.004) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(191,230,255,' + (0.16 + ratio * 0.35) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 46, -Math.PI * 0.8, Math.PI * 0.1);
+        ctx.stroke();
+        if (ratio > 0 && ratio < 0.25) {
+          ctx.strokeStyle = 'rgba(255,122,69,' + (0.45 + Math.sin(t * 0.008) * 0.2) + ')';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 58, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
 
       // Внешнее кольцо.
       ctx.rotate(t * 0.00022);
@@ -892,7 +962,74 @@
       this._healthBar(p.x, p.y - 24, 32, p.hp / p.maxHp, '#ffc45e');
     }
 
+    /** Пехотинец-гранатомётчик: маленькая фигура с гранатой в руке. */
+    _drawGrenadier(game, e) {
+      const ctx = this.ctx;
+      const fade = e.spawnFade > 0 ? 1 - e.spawnFade / 30 : 1;
+      const flash = e.hitFlash > 0;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.15, fade);
+      ctx.translate(e.x, e.y);
+
+      // Тень.
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 8, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const sway = Math.sin((e.tread || 0) * 0.18) * 1.2;
+      ctx.strokeStyle = flash ? '#ffffff' : '#6b4a2c';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-3, 3);
+      ctx.lineTo(-4 + sway, 9);
+      ctx.moveTo(3, 3);
+      ctx.lineTo(4 - sway, 9);
+      ctx.stroke();
+
+      // Корпус и разгрузка.
+      ctx.fillStyle = flash ? '#ffffff' : e.color;
+      ctx.strokeStyle = 'rgba(30,16,8,0.8)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-5, -4, 10, 9, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = flash ? '#ffffff' : '#6d4a2a';
+      ctx.fillRect(-5, -1, 10, 2.2);
+
+      // Голова и каска.
+      ctx.fillStyle = flash ? '#ffffff' : '#e8c49c';
+      ctx.beginPath();
+      ctx.arc(0, -8, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? '#ffffff' : e.accent;
+      ctx.beginPath();
+      ctx.arc(0, -9.2, 4, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-4, -9.4, 8, 1.2);
+
+      // Граната в поднятой руке.
+      ctx.fillStyle = '#2f3a26';
+      ctx.strokeStyle = '#ffcf6a';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(6.5, -4 + sway * 0.4, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (e.spawnFade <= 0) {
+        this._healthBar(e.x, e.y - 18, 22, e.hp / e.maxHp, e.color);
+      }
+    }
+
     _drawEnemy(game, e) {
+      if (e.enemyType === 'grenadier') {
+        this._drawGrenadier(game, e);
+        return;
+      }
       const ctx = this.ctx;
       const fade = e.spawnFade > 0 ? 1 - e.spawnFade / 30 : 1;
       const scale = e.boss ? 1.75 : e.enemyType === 'heavy' ? 1.3 : e.enemyType === 'scout' ? 0.78 : e.enemyType === 'mini' ? 0.6 : 0.95;
@@ -1089,7 +1226,19 @@
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
         ctx.globalAlpha = 1;
-        if (b.team === 'enemy') {
+        if (b.grenade) {
+          ctx.fillStyle = '#3b2a1a';
+          ctx.strokeStyle = '#ffb15c';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffd166';
+          ctx.beginPath();
+          ctx.arc(b.x - 1.2, b.y - 1.2, 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (b.team === 'enemy') {
           ctx.fillStyle = b.color;
           ctx.beginPath();
           ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);

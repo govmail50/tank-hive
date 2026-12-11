@@ -14,8 +14,9 @@
   ];
 
   class GameMap {
-    constructor(seed) {
+    constructor(seed, opts) {
       this.seed = seed >>> 0;
+      this.theme = (opts && opts.theme) || 'hive';
       this.rng = U.mulberry32(this.seed);
       this.tiles = [];
       this.spawns = [];
@@ -98,7 +99,53 @@
           }
         }
       }
+      if (this.theme === 'lava') this._addLavaPools();
       this.version++;
+    }
+
+    /**
+     * Лавовые озёра на второй карте. Каждое озеро добавляется только если
+     * от всех порталов к матке остаётся проходимый маршрут; иначе клетки
+     * восстанавливаются. Лава непроходима, как сталь.
+     */
+    _addLavaPools() {
+      const pools = [
+        { x: 8, y: 7, r: 2.3 },
+        { x: 31, y: 8, r: 2.3 },
+        { x: 9, y: 22, r: 2.3 },
+        { x: 30, y: 22, r: 2.3 },
+        { x: 20, y: 4, r: 2.1 },
+        { x: 6, y: 15, r: 1.9 },
+        { x: 33, y: 15, r: 1.9 }
+      ];
+      for (const p of pools) {
+        const backup = [];
+        for (let y = Math.ceil(p.y - p.r); y <= Math.floor(p.y + p.r); y++) {
+          for (let x = Math.ceil(p.x - p.r); x <= Math.floor(p.x + p.r); x++) {
+            if (!this.inBounds(x, y)) continue;
+            if (U.dist(x, y, p.x, p.y) > p.r) continue;
+            if (x <= 0 || y <= 0 || x >= COLS - 1 || y >= ROWS - 1) continue;
+            const tile = this.tiles[y][x];
+            if (tile.type === T.SPAWN) continue;
+            if (U.dist(x, y, 20, 15) < 5.4) continue;
+            backup.push({ x, y, type: tile.type, hp: tile.hp, amount: tile.amount });
+            tile.type = T.LAVA;
+            tile.hp = 0;
+            tile.amount = 0;
+          }
+        }
+        this.version++;
+        const reachable = this.spawns.every(s => !!this.findPath(s.x, s.y, 20, 15, 3200));
+        if (!reachable) {
+          for (const b of backup) {
+            const tile = this.tiles[b.y][b.x];
+            tile.type = b.type;
+            tile.hp = b.hp;
+            tile.amount = b.amount;
+          }
+          this.version++;
+        }
+      }
     }
 
     _rawSet(x, y, type) {
@@ -207,7 +254,7 @@
     }
 
     isSolidType(type) {
-      return type === T.BRICK || type === T.STEEL;
+      return type === T.BRICK || type === T.STEEL || type === T.LAVA;
     }
 
     isSolidPixel(px, py) {
@@ -250,7 +297,7 @@
         this.version++;
         return 'damaged';
       }
-      if (tile.type === T.STEEL) return 'steel';
+      if (tile.type === T.STEEL || tile.type === T.LAVA) return 'steel';
       return 'none';
     }
 
@@ -276,7 +323,7 @@
         const py = y1 + (y2 - y1) * t;
         const hit = this.tileAtPixel(px, py);
         if (!hit) return false;
-        if (hit.tile.type === T.STEEL) return false;
+        if (hit.tile.type === T.STEEL || hit.tile.type === T.LAVA) return false;
         if (blockBricks && hit.tile.type === T.BRICK) return false;
       }
       return true;
@@ -334,11 +381,12 @@
           const nx = cx + dx;
           const ny = cy + dy;
           const tile = this.get(nx, ny);
-          if (!tile || tile.type === T.STEEL) continue;
+          if (!tile || tile.type === T.STEEL || tile.type === T.LAVA) continue;
           if (dx !== 0 && dy !== 0) {
             const a = this.get(cx + dx, cy);
             const b = this.get(cx, cy + dy);
-            if (!a || !b || a.type === T.STEEL || b.type === T.STEEL) continue;
+            if (!a || !b || a.type === T.STEEL || a.type === T.LAVA ||
+              b.type === T.STEEL || b.type === T.LAVA) continue;
           }
           const stepCost = tile.type === T.BRICK ? 8 : 1;
           const ni = ny * COLS + nx;
