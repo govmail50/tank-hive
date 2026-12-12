@@ -337,10 +337,13 @@
     /**
      * A* по сетке. Кирпич проходим, но дорог: враги предпочтут обойти,
      * а если пути нет — начнут прогрызать стену выстрелами.
+     * opts.avoidBricks — для ремонтника и сборщика: они не стреляют,
+     * поэтому кирпич для них считается стеной.
      */
-    findPath(sx, sy, tx, ty, maxNodes = 1600) {
+    findPath(sx, sy, tx, ty, maxNodes = 1600, opts) {
       if (!this.inBounds(sx, sy) || !this.inBounds(tx, ty)) return null;
       if (sx === tx && sy === ty) return [];
+      const avoidBricks = !!(opts && opts.avoidBricks);
       const nodeCount = COLS * ROWS;
       const start = sy * COLS + sx;
       const goal = ty * COLS + tx;
@@ -387,13 +390,15 @@
           const ny = cy + dy;
           const tile = this.get(nx, ny);
           if (!tile || tile.type === T.STEEL || tile.type === T.LAVA) continue;
+          if (avoidBricks && tile.type === T.BRICK && !(nx === tx && ny === ty)) continue;
           if (dx !== 0 && dy !== 0) {
             const a = this.get(cx + dx, cy);
             const b = this.get(cx, cy + dy);
             if (!a || !b || a.type === T.STEEL || a.type === T.LAVA ||
               b.type === T.STEEL || b.type === T.LAVA) continue;
+            if (avoidBricks && (a.type === T.BRICK || b.type === T.BRICK)) continue;
           }
-          const stepCost = tile.type === T.BRICK ? 8 : 1;
+          const stepCost = tile.type === T.BRICK ? (avoidBricks ? 40 : 8) : 1;
           const ni = ny * COLS + nx;
           const tentative = gScore[current] + stepCost * mult;
           if (tentative < gScore[ni]) {

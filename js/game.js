@@ -873,7 +873,8 @@
     damagePlayer(amount, sourceX, sourceY) {
       const p = this.player;
       if (!p.alive || p.invuln > 0) return;
-      const reduction = Math.min(0.42, this.upgrades.armor * 0.07);
+      // Броня: −7% урона за уровень, потолок 50% на 8-м уровне.
+      const reduction = Math.min(0.5, this.upgrades.armor * 0.07);
       const dmg = Math.max(1, amount * (1 - reduction));
       p.hp -= dmg;
       p.hitFlash = 7;
@@ -1271,7 +1272,7 @@
     /*  Ремонтник и сборщик                                                */
     /* ------------------------------------------------------------------ */
 
-    /** Ближайшая нуждающаяся в ремонте цель: матка, барьеры, ящик. */
+    /** Ближайшая нуждающаяся в ремонте цель: матка, барьеры, турели. */
     findRepairTarget(from) {
       let best = null;
       let bestD = Infinity;
@@ -1296,7 +1297,7 @@
         if (e.type === 'wall') consider(e, 0);
         else if (e.type === 'turret') consider(e, 30);
       }
-      if (this.crate && this.crate.alive) consider(this.crate, 20);
+      // Бонусный ящик ремонтник не чинит: его добывают выстрелами.
       return best;
     }
 
@@ -1316,20 +1317,24 @@
           }
         }
 
+        if (r.pathTimer > 0) r.pathTimer--;
+
         const target = this.findRepairTarget(r);
         if (!target) {
           // Чинить нечего — кружит у матки и ждёт заявки.
           const a = this.tick * 0.01 + (r.slot || 0);
           const ax = this.base.x + Math.cos(a) * 78;
           const ay = this.base.y + Math.sin(a) * 78;
-          this._stepUnit(r, ax, ay, cfg.speed);
+          this._followPathTo(r, ax, ay, cfg.speed, false);
+          r.targetState = null;
           continue;
         }
 
         const d = U.dist(r.x, r.y, target.x, target.y);
         const reach = target.r + r.r + cfg.range;
         if (d > reach) {
-          this._stepUnit(r, target.x, target.y, cfg.speed, true);
+          // Идём по A*-маршруту: прямой ход застревает на кирпичах и углах.
+          this._followPathTo(r, target.x, target.y, cfg.speed, true);
           r.tube = 0;
           r.targetState = null;
         } else {
@@ -1407,7 +1412,8 @@
         // Идём по A*-маршруту: прямой ход застревает на кирпичах.
         if (!c.path || !c.path.length || c.pathTimer <= 0 || (c.bump || 0) > 12) {
           c.path = this.map.findPath(
-            Math.floor(c.x / TILE), Math.floor(c.y / TILE), goal.x, goal.y, 1200
+            Math.floor(c.x / TILE), Math.floor(c.y / TILE), goal.x, goal.y, 1200,
+            { avoidBricks: true }
           );
           c.pathIndex = 0;
           c.pathTimer = 110;
@@ -1501,7 +1507,8 @@
       tiles.sort((a, b) => U.dist2(a.x * TILE, a.y * TILE, c.x, c.y) - U.dist2(b.x * TILE, b.y * TILE, c.x, c.y));
       const path = [];
       for (const t of tiles.slice(0, 8)) {
-        const p = this.map.findPath(Math.floor(from), Math.floor(fromY), t.x, t.y, 1200);
+        const p = this.map.findPath(Math.floor(from), Math.floor(fromY), t.x, t.y, 1200,
+          { avoidBricks: true });
         if (p && p.length) {
           path.push(t);
           break;
@@ -1521,6 +1528,20 @@
       let dy = ty - unit.y;
       const d = Math.hypot(dx, dy);
       if (d < 2) return false;
+
+      // Сторож застревания: если юнит «едет», но три секунды стоит на
+      // месте — уходим в объезд, а не скребёмся в препятствие.
+      this._watchUnit(unit);
+      if (unit.detourUntil && unit.detourUntil > this.tick) {
+        const a = unit.detourAngle;
+        if (this.moveEntity(unit, Math.cos(a) * speed, Math.sin(a) * speed)) {
+          unit.tread = (unit.tread || 0) + speed;
+          unit.bodyAngle = U.rotateTowards(unit.bodyAngle, a, 0.22);
+          return true;
+        }
+        unit.detourUntil = 0;
+      }
+
       dx /= d;
       dy /= d;
       if (separate) {
@@ -1558,6 +1579,91 @@
         }
       }
       return moved;
+    }
+
+    /**
+     * Сторож застревания для ремонтника, сборщика и дронов.
+     * Если юнит движется, но за 3 секунды (180 тиков) не сдвинулся
+     * даже на 10 px — сбрасываем маршрут и уходим в объезд.
+     */
+    _watchUnit(unit) {
+      if (unit._stillX === undefined) {
+        unit._stillX = unit.x;
+        unit._stillY = unit.y;
+        unit._stillTicks = 0;
+      }
+      if (U.dist(unit.x, unit.y, unit._stillX, unit._stillY) > 10) {
+        unit._stillX = unit.x;
+        unit._stillY = unit.y;
+        unit._stillTicks = 0;
+        return false;
+      }
+      unit._stillTicks = (unit._stillTicks || 0) + 1;
+      if (unit._stillTicks < 180) return false;
+
+      // Три секунды на месте: новый маршрут и объезд в свободную сторону.
+      unit._stillTicks = 0;
+      unit._stillX = unit.x;
+      unit._stillY = unit.y;
+      unit.path = null;
+      unit.pathIndex = 0;
+      unit.pathTimer = 0;
+      unit.bump = 0;
+
+      const baseA = (unit.bodyAngle === undefined ? 0 : unit.bodyAngle);
+      const sides = [Math.PI / 2, -Math.PI / 2, Math.PI / 3, -Math.PI / 3, Math.PI];
+      let chosen = baseA + Math.PI / 2;
+      let bestGap = -1;
+      for (const s of sides) {
+        const a = baseA + s;
+        // Ищем направление, где есть свободное место подальше.
+        let gap = 0;
+        for (let step = 10; step <= 40; step += 10) {
+          if (!this.canOccupy(unit, unit.x + Math.cos(a) * step, unit.y + Math.sin(a) * step)) break;
+          gap = step;
+        }
+        if (gap > bestGap) {
+          bestGap = gap;
+          chosen = a;
+        }
+      }
+      unit.detourAngle = chosen;
+      unit.detourUntil = this.tick + 90;
+      if (unit.type === 'collector') unit.targetTiles = [];
+      return true;
+    }
+
+    /**
+     * Движение к точке по A*-маршруту: обходим кирпичи и сталь.
+     * Если маршрута нет — идём напрямую (например, к барьеру вплотную).
+     */
+    _followPathTo(unit, tx, ty, speed, separate) {
+      if (!unit.path || !unit.path.length || unit.pathTimer <= 0 || (unit.bump || 0) > 12) {
+        unit.path = this.map.findPath(
+          Math.floor(unit.x / TILE), Math.floor(unit.y / TILE),
+          U.clamp(Math.floor(tx / TILE), 0, CFG.COLS - 1),
+          U.clamp(Math.floor(ty / TILE), 0, CFG.ROWS - 1),
+          1400,
+          // Ремонтник и сборщик не стреляют — кирпич для них стена.
+          { avoidBricks: true }
+        );
+        unit.pathIndex = 0;
+        unit.pathTimer = 110;
+        unit.bump = 0;
+      }
+      let sx = tx;
+      let sy = ty;
+      if (unit.path && unit.path.length) {
+        while (unit.pathIndex < unit.path.length - 1) {
+          const wp = unit.path[unit.pathIndex];
+          if (U.dist(unit.x, unit.y, wp.x * TILE + TILE / 2, wp.y * TILE + TILE / 2) < 10) unit.pathIndex++;
+          else break;
+        }
+        const wp = unit.path[Math.min(unit.pathIndex, unit.path.length - 1)];
+        sx = wp.x * TILE + TILE / 2;
+        sy = wp.y * TILE + TILE / 2;
+      }
+      return this._stepUnit(unit, sx, sy, speed, separate);
     }
 
     updateDrones() {
@@ -1839,7 +1945,6 @@
         if (!e.alive || e.team !== 'player') continue;
         if ((e.type === 'wall' || e.type === 'turret') && e.hp < e.maxHp) need += e.maxHp - e.hp;
       }
-      if (this.crate && this.crate.alive && this.crate.hp < this.crate.maxHp) need += 40;
       return Math.round(need);
     }
 
