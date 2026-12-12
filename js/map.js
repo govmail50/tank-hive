@@ -109,17 +109,19 @@
      * восстанавливаются. Лава непроходима, как сталь.
      */
     _addLavaPools() {
+      this.lavaPools = [];
       const pools = [
-        { x: 8, y: 7, r: 2.3 },
-        { x: 31, y: 8, r: 2.3 },
-        { x: 9, y: 22, r: 2.3 },
-        { x: 30, y: 22, r: 2.3 },
-        { x: 20, y: 4, r: 2.1 },
-        { x: 6, y: 15, r: 1.9 },
-        { x: 33, y: 15, r: 1.9 }
+        { x: 8, y: 7, r: 2.6 },
+        { x: 31, y: 8, r: 2.6 },
+        { x: 9, y: 22, r: 2.6 },
+        { x: 30, y: 22, r: 2.6 },
+        { x: 20, y: 4, r: 2.3 },
+        { x: 6, y: 15, r: 2.2 },
+        { x: 33, y: 15, r: 2.2 }
       ];
       for (const p of pools) {
         const backup = [];
+        let placed = 0;
         for (let y = Math.ceil(p.y - p.r); y <= Math.floor(p.y + p.r); y++) {
           for (let x = Math.ceil(p.x - p.r); x <= Math.floor(p.x + p.r); x++) {
             if (!this.inBounds(x, y)) continue;
@@ -132,6 +134,7 @@
             tile.type = T.LAVA;
             tile.hp = 0;
             tile.amount = 0;
+            placed++;
           }
         }
         this.version++;
@@ -144,6 +147,8 @@
             tile.amount = b.amount;
           }
           this.version++;
+        } else if (placed > 0) {
+          this.lavaPools.push({ x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, r: p.r * TILE });
         }
       }
     }

@@ -71,6 +71,7 @@
       ctx.save();
       ctx.translate(shakeX, shakeY);
       ctx.drawImage(this.terrain, 0, 0);
+      if (map.theme === 'lava') this._drawLavaGlow(game);
 
       this._drawSpawnPortals(game);
       this._drawCrystals(game);
@@ -120,6 +121,29 @@
 
     /* ------------------------------- карта ------------------------------- */
 
+    /** Пульсирующее свечение лавовых озёр — рисуется каждый кадр. */
+    _drawLavaGlow(game) {
+      const ctx = this.ctx;
+      const pools = game.map.lavaPools || [];
+      const t = this.time;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < pools.length; i++) {
+        const p = pools[i];
+        const pulse = 0.72 + Math.sin(t * 0.0018 + i * 1.7) * 0.28;
+        const rad = p.r * (1.15 + pulse * 0.18);
+        const grad = ctx.createRadialGradient(p.x, p.y, p.r * 0.15, p.x, p.y, rad);
+        grad.addColorStop(0, 'rgba(255,150,50,' + (0.5 * pulse) + ')');
+        grad.addColorStop(0.55, 'rgba(255,80,20,' + (0.2 * pulse) + ')');
+        grad.addColorStop(1, 'rgba(120,20,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     _drawTerrain(game) {
       const g = this.tctx;
       const map = game.map;
@@ -150,7 +174,9 @@
 
       // Лавовая карта: тёплый пепельный оттенок поверх обычного пола.
       if (map.theme === 'lava') {
-        g.fillStyle = 'rgba(95, 18, 10, 0.12)';
+        g.fillStyle = 'rgba(140, 34, 10, 0.30)';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = 'rgba(255, 96, 24, 0.06)';
         g.fillRect(0, 0, W, H);
       }
 
@@ -216,19 +242,18 @@
       }
     }
 
-    /** Лавовая клетка: тёмная корка, светящиеся трещины и пузыри. */
+    /** Лавовая клетка: раскалённая корка, светящиеся трещины и пузыри. */
     _drawLavaTile(g, px, py, v, tile) {
-      g.fillStyle = C.lavaFloor;
-      g.fillRect(px, py, TILE, TILE);
       const grad = g.createLinearGradient(px, py, px + TILE, py + TILE);
-      grad.addColorStop(0, 'rgba(255,90,31,0.22)');
-      grad.addColorStop(0.5, 'rgba(255,165,60,0.1)');
-      grad.addColorStop(1, 'rgba(122,20,8,0.34)');
+      grad.addColorStop(0, '#5a1206');
+      grad.addColorStop(0.45, '#a8350c');
+      grad.addColorStop(1, '#3a0a04');
       g.fillStyle = grad;
       g.fillRect(px, py, TILE, TILE);
 
-      g.strokeStyle = 'rgba(255,120,35,' + (0.5 + v * 0.35) + ')';
-      g.lineWidth = 1.3;
+      // Раскалённые прожилки.
+      g.strokeStyle = 'rgba(255,170,60,' + (0.75 + v * 0.25) + ')';
+      g.lineWidth = 1.8;
       g.beginPath();
       g.moveTo(px + 1, py + 6 + v * 4);
       g.lineTo(px + 8, py + 10 + v * 2);
@@ -236,20 +261,28 @@
       g.lineTo(px + 18, py + 14 + v * 3);
       g.lineTo(px + 23, py + 11);
       g.stroke();
+      g.strokeStyle = 'rgba(255,120,30,0.85)';
+      g.lineWidth = 1.2;
       g.beginPath();
       g.moveTo(px + 4 + v * 4, py + 20);
       g.lineTo(px + 10, py + 16);
       g.lineTo(px + 17, py + 19);
       g.stroke();
 
-      g.fillStyle = 'rgba(255,190,85,' + (0.55 + v * 0.4) + ')';
+      // Яркие пузыри магмы.
+      g.fillStyle = 'rgba(255,226,140,' + (0.8 + v * 0.2) + ')';
       g.beginPath();
-      g.arc(px + 6 + v * 10, py + 13 + v * 5, 1.4, 0, Math.PI * 2);
+      g.arc(px + 6 + v * 10, py + 13 + v * 5, 1.9, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = 'rgba(255,80,25,0.7)';
+      g.fillStyle = 'rgba(255,140,40,0.95)';
       g.beginPath();
-      g.arc(px + 17 - v * 6, py + 7 + v * 6, 1, 0, Math.PI * 2);
+      g.arc(px + 17 - v * 6, py + 7 + v * 6, 1.5, 0, Math.PI * 2);
       g.fill();
+
+      // Тёмная кромка, чтобы лава читалась как «яма».
+      g.strokeStyle = 'rgba(20,4,2,0.55)';
+      g.lineWidth = 1;
+      g.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
     }
 
     _drawSteelTile(g, px, py, v) {
