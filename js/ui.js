@@ -63,6 +63,11 @@
         speedCost: $('speedCost')
       };
 
+      // Метка сборки: видно, что загрузилась свежая версия, а не кеш.
+      const tag = $('buildTag');
+      if (tag) tag.textContent = 'СБОРКА ' + (TH.BUILD || 0);
+      this.staleBuild = !(CFG.LATE && CFG.BASE && CFG.BASE.shieldHp && CFG.ENEMY_TYPES.grenadier);
+
       // Кнопки и карточки.
       this.els.startBtn.addEventListener('click', () => {
         TH.Audio.init();
@@ -71,6 +76,11 @@
         if (game.touchMode && TH.Mobile && TH.Mobile.requestFullscreen) TH.Mobile.requestFullscreen();
         this.hideOverlays();
         game.start();
+        if (this.staleBuild) {
+          setTimeout(() => this.toast(
+            'Загружена старая версия из кеша. Нажмите Ctrl+F5 (на телефоне — обновите страницу).',
+            'bad'), 400);
+        }
       });
       this.els.resumeBtn.addEventListener('click', () => {
         game.setPaused(false);
@@ -299,25 +309,24 @@
       if (this.els.hpReadout) this.els.hpReadout.classList.toggle('is-critical', p.hp / p.maxHp < 0.3);
       if (this.els.baseReadout) this.els.baseReadout.classList.toggle('is-critical', b.hp / b.maxHp < 0.3);
 
-      // Фаза и волна.
+      // Фаза и волна. Сектор показывается, чтобы переход на лаву был заметен.
+      const sector = game.lavaMap ? ' · СЕКТОР 2' : '';
       let waveValue = (game.waveIndex + 1) + ' / ' + CFG.WAVES.length;
       let waveSub = 'подготовка';
       if (game.phase === 'menu') {
         waveValue = '0 / ' + CFG.WAVES.length;
         waveSub = 'ожидание';
       } else if (game.phase === 'prep') {
-        waveSub = 'через ' + U.formatTime(game.waveTimer / 60);
+        waveSub = 'через ' + U.formatTime(game.waveTimer / 60) + sector;
       } else if (game.phase === 'wave') {
-        waveSub = 'врагов: ' + game.getEnemiesLeft();
+        waveSub = 'врагов: ' + game.getEnemiesLeft() + sector;
       } else if (game.phase === 'cleared') {
-        waveSub = 'волна отбита';
+        waveSub = 'волна отбита' + sector;
       } else if (game.phase === 'won') {
         waveValue = CFG.WAVES.length + ' / ' + CFG.WAVES.length;
         waveSub = 'сектор удержан';
       } else if (game.phase === 'lost') {
         waveSub = 'матка потеряна';
-      } else if (game.phase === 'menu') {
-        waveSub = 'ожидание';
       }
       this._setText(this.els.waveValue, waveValue);
       this._setText(this.els.waveSub, waveSub);

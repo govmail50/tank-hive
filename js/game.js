@@ -9,6 +9,16 @@
   const W = CFG.W;
   const H = CFG.H;
 
+  /* Настройки поздней кампании с запасными значениями: если браузер
+     подхватил старый config.js из кеша, игра не должна падать. */
+  const LATE = Object.assign({
+    damageWave: 18,
+    damageMult: 1.25,
+    lavaWave: 22,
+    escortFromWave: 22,
+    lavaDamageMult: 1.5
+  }, CFG.LATE || {});
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
@@ -134,8 +144,8 @@
 
     /** Множитель урона выстрелов врагов: 18-я волна и лавовый сектор. */
     waveDamageMult(wave) {
-      let m = wave >= CFG.LATE.damageWave ? CFG.LATE.damageMult : 1;
-      if (wave >= CFG.LATE.lavaWave) m *= CFG.LATE.lavaDamageMult;
+      let m = wave >= LATE.damageWave ? LATE.damageMult : 1;
+      if (wave >= LATE.lavaWave) m *= LATE.lavaDamageMult;
       return m;
     }
 
@@ -196,17 +206,22 @@
       this.lavaMap = theme === 'lava';
       if (this.lavaMap) {
         this.activateBaseShield();
-        this.toast('Сектор 2: лавовая карта. У матки второй щит.', 'bad');
+        this.toast('СЕКТОР 2: лавовая карта, второй щит и гранатомётчики', 'bad');
+        this.ring(b.x, b.y, '#ff8a3c', 160, 60, 5);
+        this.ring(b.x, b.y, '#8fd8ff', 110, 46, 4);
       }
       this.banner = {
         title: this.lavaMap ? 'СЕКТОР 2 · ЛАВА' : 'НОВЫЙ СЕКТОР',
-        sub: this.lavaMap ? 'Щит матки активирован' : 'Карта изменена',
-        timer: 180,
-        maxTimer: 180,
+        sub: this.lavaMap
+          ? 'Карта изменена · щит 600 · враги с гранатами'
+          : 'Карта изменена',
+        timer: 300,
+        maxTimer: 300,
         danger: true
       };
-      this.shake = Math.max(this.shake, 10);
+      this.shake = Math.max(this.shake, 16);
       TH.Audio.play('wave');
+      if (TH.UI) TH.UI.update(this, true);
     }
 
     /** Урон по матке: сначала второй щит, затем корпус. */
@@ -692,20 +707,25 @@
             this.waveIndex++;
             this.collectCap = this.collectCapFor(this.waveIndex + 1);
             this.collectLeft = this.collectCap;
-            if (this.waveIndex === CFG.LATE.lavaWave - 1 && !this.lavaMap) {
-              this.switchMap('lava');
-            }
+            const jumped = this.waveIndex === LATE.lavaWave - 1 && !this.lavaMap;
+            if (jumped) this.switchMap('lava');
             this.phase = 'prep';
             this.waveTimer = CFG.BETWEEN_WAVES * 60;
-            this.banner = {
-              title: 'ВОЛНА ' + (this.waveIndex + 1),
-              sub: this.lavaMap
-                ? 'лавовый сектор · через ' + Math.round(CFG.BETWEEN_WAVES) + ' сек'
-                : 'через ' + Math.round(CFG.BETWEEN_WAVES) + ' сек',
-              timer: 150,
-              maxTimer: 150,
-              danger: this.lavaMap
-            };
+            // Баннер перехода важнее обычного: игрок должен увидеть смену карты.
+            this.banner = jumped
+              ? {
+                title: 'СЕКТОР 2 · ЛАВА',
+                sub: 'Волна ' + (this.waveIndex + 1) + ' · щит 600 · гранатомётчики',
+                timer: 300,
+                maxTimer: 300,
+                danger: true
+              }
+              : {
+                title: 'ВОЛНА ' + (this.waveIndex + 1),
+                sub: 'через ' + Math.round(CFG.BETWEEN_WAVES) + ' сек',
+                timer: 150,
+                maxTimer: 150
+              };
           }
         }
       }
@@ -1621,7 +1641,7 @@
 
       // После 21-й волны каждый танк идёт с одним пехотинцем-гранатомётчиком.
       if (type !== 'mini' && type !== 'grenadier' &&
-        this.waveIndex + 1 >= CFG.LATE.escortFromWave) {
+        this.waveIndex + 1 >= LATE.escortFromWave) {
         const side = Math.random() < 0.5 ? 1 : -1;
         const spots = [
           [side * (def.radius + 12), 0],
@@ -1708,13 +1728,13 @@
       }
       this.banner = {
         title: 'ВОЛНА ' + (this.waveIndex + 1) + ' / ' + CFG.WAVES.length,
-        sub: cfg.title + (waveNo === CFG.LATE.damageWave ? ' · атака +25%' : ''),
+        sub: cfg.title + (waveNo === LATE.damageWave ? ' · атака +25%' : ''),
         timer: 190,
         maxTimer: 190,
         danger: true
       };
       this.toast('Волна ' + (this.waveIndex + 1) + ': ' + cfg.title +
-        (waveNo === CFG.LATE.damageWave ? ' — выстрелы врагов +25%' : ''), 'bad');
+        (waveNo === LATE.damageWave ? ' — выстрелы врагов +25%' : ''), 'bad');
       TH.Audio.play('wave');
       this.shake = Math.max(this.shake, 5);
     }
