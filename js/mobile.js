@@ -442,12 +442,14 @@
       if (stage && stage.offsetParent === null) return;
       if (!g || !this.els.building || !this.els.building.length) return;
       const paused = !g.isActive();
+      const builds = g.builds || CFG.BUILD;
+      const limits = g.limits || { drone: CFG.DRONE_LIMIT, repair: CFG.REPAIR_LIMIT, collector: CFG.COLLECTOR_LIMIT };
       for (const btn of this.els.building) {
         const key = btn.dataset.tcBuild;
-        const def = CFG.BUILD[key];
+        const def = builds[key] || CFG.BUILD[key];
         if (!def) continue;
         let disabled = paused || g.resources < def.cost;
-        if (key === 'drone' && g.countDrones() >= CFG.DRONE_LIMIT) disabled = true;
+        if (key === 'drone' && g.countDrones() >= limits.drone) disabled = true;
         btn.classList.toggle('is-disabled', disabled);
         btn.classList.toggle('is-selected', g.selectedBuild === key);
       }
@@ -456,9 +458,12 @@
         const def = CFG.UPGRADES[key];
         if (!def) continue;
         const level = g.upgrades[key];
+        const pending = g.pendingFor ? g.pendingFor(key) : null;
         const max = level >= def.costs.length;
-        const disabled = paused || max || g.resources < def.costs[level];
+        const price = max ? 0 : (g.upgradeCost ? g.upgradeCost(key, level) : def.costs[level]);
+        const disabled = paused || max || !!pending || g.resources < price;
         btn.classList.toggle('is-disabled', disabled);
+        btn.classList.toggle('is-working', !!pending);
       }
       if (this.els.pause) {
         const disabled = g.phase === 'menu' || g.phase === 'won' || g.phase === 'lost';
@@ -474,11 +479,11 @@
       }
       if (this.els.collector) {
         this.els.collector.classList.toggle('is-disabled',
-          paused || g.resources < CFG.BUILD.collector.cost || g.countCollectors() >= CFG.COLLECTOR_LIMIT);
+          paused || g.resources < builds.collector.cost || g.countCollectors() >= limits.collector);
       }
       if (this.els.repair) {
         this.els.repair.classList.toggle('is-disabled',
-          paused || g.resources < CFG.BUILD.repair.cost || g.countRepairmen() >= CFG.REPAIR_LIMIT);
+          paused || g.resources < builds.repair.cost || g.countRepairmen() >= limits.repair);
         this.els.repair.classList.toggle('is-selected', g.repairNeed && g.repairNeed() > 0);
       }
       if (this.els.slow) {

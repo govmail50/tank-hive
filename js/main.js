@@ -65,8 +65,23 @@
     let last = performance.now();
     let acc = 0;
     const STEP = TH.CFG.STEP;
+    // Ограничение частоты отрисовки: на 144-герцовом мониторе игра
+    // иначе рисует в 2.4 раза больше кадров, чем нужно.
+    const FRAME_MS = 1000 / 60 - 1.5;
+    let lastDraw = 0;
+    let lastUi = 0;
+    let idleKey = '';
+
+    // Интерфейс обновляется реже кадров: DOM-запись каждый кадр — лишняя работа.
+    function tickUi(now, idle) {
+      const gap = idle ? 500 : 100;
+      if (now - lastUi < gap) return;
+      lastUi = now;
+      TH.UI.update(game);
+    }
 
     function loop(now) {
+      requestAnimationFrame(loop);
       let dt = now - last;
       last = now;
       if (dt > 200) dt = 200;
@@ -82,9 +97,24 @@
         }
         if (guard >= 6) acc = 0;
       }
+
+      const active = game.isActive();
+      // В меню, на паузе и после финала картинка не меняется:
+      // рисуем один раз и ждём смены состояния.
+      const key = game.phase + '|' + (game.paused ? 1 : 0) + '|' + game.raceId;
+      if (!active) {
+        if (key === idleKey) {
+          tickUi(now, true);
+          return;
+        }
+        idleKey = key;
+      } else {
+        idleKey = '';
+        if (now - lastDraw < FRAME_MS) return;
+      }
+      lastDraw = now;
       renderer.draw(game);
-      TH.UI.update(game);
-      requestAnimationFrame(loop);
+      tickUi(now, !active);
     }
 
     requestAnimationFrame(loop);

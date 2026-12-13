@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Танковый Улей — Tank Hive</title>
   <meta name="description" content="Танковый Улей — 2D-аркада в браузере: один танк, экономика кристаллов, турели, ремонтники, 30 уровней с боссами, лавовый сектор и второй щит матки.">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div class="app">
@@ -29,7 +29,7 @@
         </div>
         <div class="brand-text">
           <h1>Танковый Улей</h1>
-          <p>Один танк. Одна матка. Тридцать уровней роя.</p>
+          <p>Один танк. Одна матка. Бесконечный рой.</p>
         </div>
       </div>
 
@@ -52,18 +52,12 @@
           <div class="readout-sub" id="resSub">кристаллы</div>
         </div>
         <div class="readout readout-wave">
-          <div class="readout-top"><span>Волна</span><b id="waveValue">0 / 30</b></div>
+          <div class="readout-top"><span>Волна</span><b id="waveValue">0</b></div>
           <div class="readout-sub" id="waveSub">подготовка</div>
         </div>
       </div>
 
       <div class="utility">
-        <button class="icon-btn slow-btn" id="slowBtn" type="button" aria-label="Замедлитель" aria-pressed="false" title="Замедлитель (Q)">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-            <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/>
-          </svg>
-        </button>
         <button class="icon-btn" id="soundBtn" type="button" aria-label="Звук" title="Звук (M)">
           <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/>
@@ -105,7 +99,10 @@
         <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
         <div class="auto-badge" id="autoBadge">АВТООГОНЬ</div>
         <div class="slow-badge" id="slowBadge" hidden>ЗАМЕДЛИТЕЛЬ −65%</div>
+        <div class="slow-badge emp-badge" id="empBadge" hidden>ЭМ · РАДИУС 2</div>
         <div class="mod-badge" id="modBadge" hidden>ТУРЕЛИ ×2</div>
+        <div class="wave-mod-badge" id="waveModBadge" hidden></div>
+        <div class="event-badge" id="eventBadge" hidden></div>
         <div class="toasts" id="toasts" aria-live="polite"></div>
 
         <!-- Экранное управление для телефонов и планшетов -->
@@ -193,13 +190,54 @@
           <div class="overlay-card start-card">
             <div class="eyebrow"><i></i> ПРОТОКОЛ «УЛЕЙ» · АКТИВЕН</div>
             <h2 class="display-title"><span>Танковый</span><span>Улей</span></h2>
-            <p class="lead">Один танк. Одна матка. Тридцать уровней роя, каждый пятый — босс. После 21-й волны — лавовый сектор, гранатомётчики и второй щит. Собирайте кристаллы, стройте оборону и не дайте пробить ядро.</p>
+            <p class="lead">
+              <span>Один танк.</span>
+              <span>Одна матка.</span>
+              <span>Волны роя, каждая пятая — босс.</span>
+              <span>Выберите расу — от неё зависят матка, турели и экономика.</span>
+            </p>
+
+            <div class="race-head">
+              <span>Выберите расу</span>
+              <small>от неё зависят матка, турели и экономика</small>
+            </div>
+            <div class="race-pick" id="racePick" role="radiogroup" aria-label="Раса игрока">
+              <button class="race-card" type="button" data-race="amaruk" role="radio" aria-checked="false">
+                <svg class="race-sigil" viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M6 26c2-9 6-14 10-14s8 5 10 14" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M11 12l3-6 3 5 3-5 3 6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                  <circle cx="16" cy="18" r="3.2" fill="currentColor"/>
+                </svg>
+                <span class="race-name">Amaruk</span>
+                <span class="race-tag">Рой · 560 HP</span>
+                <span class="race-stat">турель 12 · 7 урона</span>
+              </button>
+              <button class="race-card" type="button" data-race="lumenkai" role="radio" aria-checked="false">
+                <svg class="race-sigil" viewBox="0 0 32 32" aria-hidden="true">
+                  <circle cx="16" cy="16" r="4.4" fill="currentColor"/>
+                  <ellipse cx="16" cy="16" rx="12" ry="5" fill="none" stroke="currentColor" stroke-width="1.5" transform="rotate(24 16 16)"/>
+                  <ellipse cx="16" cy="16" rx="12" ry="5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6" transform="rotate(-40 16 16)"/>
+                </svg>
+                <span class="race-name">Lumenkai</span>
+                <span class="race-tag">Энергия · 620 HP</span>
+                <span class="race-stat">турель 20 · 13 урона</span>
+              </button>
+              <button class="race-card is-selected" type="button" data-race="antesur" role="radio" aria-checked="true">
+                <svg class="race-sigil" viewBox="0 0 32 32" aria-hidden="true">
+                  <path d="M16 4l10 4v9c0 6-4 10-10 12-6-2-10-6-10-12V8Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M16 11v9M11.5 15.5h9" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                <span class="race-name">Ante'Sur</span>
+                <span class="race-tag">Крепость · 780 HP</span>
+                <span class="race-stat">турель 15 · 150 HP</span>
+              </button>
+            </div>
 
             <div class="brief-grid">
               <div class="brief-item"><b>01</b><span>Собирайте <em>кристаллы</em>, проезжая по ним; у каждого уровня свой лимит</span></div>
               <div class="brief-item"><b>02</b><span>Ставьте <em>турели</em> и барьеры за ресурс</span></div>
-              <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат двойной или тройной выстрел</span></div>
-              <div class="brief-item"><b>04</b><span>Переживите <em>30 уровней</em>; после 21-й — лава и <em>2-й щит</em> матки</span></div>
+              <div class="brief-item"><b>03</b><span>Сбивайте <em>ящик бонуса</em> — турели получат усиленный залп на минуту</span></div>
+              <div class="brief-item"><b>04</b><span>Держите оборону сколько сможете: <em>лава</em>, гранатомётчики и второй щит придут позже</span></div>
             </div>
 
             <div class="control-chips chips-desktop">
@@ -260,7 +298,7 @@
       </div>
 
       <div class="stage-caption">
-        <span><i class="live-dot"></i> СЕКТОР 7 · ЖИВОЙ ФРОНТ · <b id="buildTag">СБОРКА 7</b></span>
+        <span><i class="live-dot"></i> СЕКТОР 7 · ЖИВОЙ ФРОНТ · <b id="raceTag">ANTE'SUR</b> · <b id="buildTag">СБОРКА 14</b></span>
         <span class="cap-desktop"><b>ЛКМ</b> огонь · <b>ПКМ</b> строить · <b>P</b> пауза · <b>T</b> сенсор</span>
         <span class="cap-touch"><b>Джойстик</b> движение · <b>кнопки</b> справа</span>
       </div>
@@ -345,8 +383,48 @@
             <span class="card-icon icon-up" aria-hidden="true">
               <svg viewBox="0 0 32 32"><path d="M5 22h13l7-9h4l-8 12H5Z" fill="rgba(255,178,74,.1)" stroke="currentColor" stroke-width="1.3"/><path d="M4 12h9M8 7h9M2 17h8" stroke="currentColor" stroke-width="1.7"/></svg>
             </span>
-            <span class="card-body"><span class="card-name">Ход</span><span class="card-desc" id="speedLevel">ур. 1 · 2.25</span></span>
+            <span class="card-body"><span class="card-name">Ход</span><span class="card-desc" id="speedLevel">ур. 1 · 2.25 · радиус 7.5</span></span>
             <span class="card-cost" id="speedCost"><i class="crystal"></i>20</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-divider" aria-hidden="true"></div>
+
+      <div class="dock-group dock-tactics">
+        <div class="dock-heading"><span>Тактика и ветки</span><small>Q — замедлитель</small></div>
+        <div class="cards">
+          <button class="card slow-card" id="slowBtn" type="button" aria-pressed="false" aria-label="Замедлитель">
+            <span class="hotkey">Q</span>
+            <span class="card-icon icon-slow" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 4v24M5 10l22 12M27 10L5 22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="16" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Замедлитель</span><span class="card-desc" id="slowDesc">−65% движению</span></span>
+            <span class="card-cost slow-state" id="slowState">выкл</span>
+          </button>
+
+          <button class="card branch-card" data-branch="sniper" type="button">
+            <span class="card-icon icon-sniper" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Снайпер</span><span class="card-desc" id="sniperDesc">дальше и больнее</span></span>
+            <span class="card-cost branch-state" id="sniperState">ур. 3</span>
+          </button>
+
+          <button class="card branch-card" data-branch="gunner" type="button">
+            <span class="card-icon icon-gunner" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M4 12h16v3H4zM4 17h16v3H4z" fill="currentColor" opacity=".8"/><path d="M20 9h6v14h-6z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="23" cy="16" r="2" fill="currentColor"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">Пулемёт</span><span class="card-desc" id="gunnerDesc">чаще, но слабее</span></span>
+            <span class="card-cost branch-state" id="gunnerState">ур. 3</span>
+          </button>
+          <button class="card emp-card" id="empBtn" type="button" aria-pressed="false" aria-label="ЭМ-оружие" title="ЭМ-оружие (E)">
+            <span class="hotkey">E</span>
+            <span class="card-icon icon-emp" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 4v6M16 22v6M4 16h6M22 16h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 7.5l4 4M20.5 20.5l4 4M24.5 7.5l-4 4M11.5 20.5l-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".7"/></svg>
+            </span>
+            <span class="card-body"><span class="card-name">ЭМ</span><span class="card-desc" id="empDesc">с 6 ур.</span></span>
+            <span class="card-cost slow-state" id="empState">выкл</span>
           </button>
         </div>
       </div>
@@ -360,14 +438,14 @@
     </div>
   </div>
 
-  <script src="js/config.js?v=7"></script>
-  <script src="js/utils.js?v=7"></script>
-  <script src="js/map.js?v=7"></script>
-  <script src="js/audio.js?v=7"></script>
-  <script src="js/game.js?v=7"></script>
-  <script src="js/render.js?v=7"></script>
-  <script src="js/ui.js?v=7"></script>
-  <script src="js/mobile.js?v=7"></script>
-  <script src="js/main.js?v=7"></script>
+  <script src="js/config.js?v=14"></script>
+  <script src="js/utils.js?v=14"></script>
+  <script src="js/map.js?v=14"></script>
+  <script src="js/audio.js?v=14"></script>
+  <script src="js/game.js?v=14"></script>
+  <script src="js/render.js?v=14"></script>
+  <script src="js/ui.js?v=14"></script>
+  <script src="js/mobile.js?v=14"></script>
+  <script src="js/main.js?v=14"></script>
 </body>
 </html>

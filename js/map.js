@@ -31,6 +31,8 @@
           type: T.EMPTY,
           hp: 0,
           amount: 0,
+          ash: 0,
+          ember: 0,
           variant: rng(),
           shade: rng()
         }))
@@ -100,6 +102,7 @@
         }
       }
       if (this.theme === 'lava') this._addLavaPools();
+      if (this.theme === 'ash') this._addAshDrifts();
       this.version++;
     }
 
@@ -151,6 +154,65 @@
           this.lavaPools.push({ x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, r: p.r * TILE });
         }
       }
+    }
+
+    /**
+     * Пепельная карта: тлеющие угли и пепельные наносы. В отличие от лавы
+     * они НЕ перекрывают проезд — только обжигают и замедляют. Так карта
+     * остаётся проходимой при любой расстановке обороны.
+     */
+    _addAshDrifts() {
+      this.ashDrifts = [];
+      this.emberPatches = [];
+      const drifts = [
+        { x: 7, y: 6, r: 2.8 },
+        { x: 32, y: 9, r: 2.6 },
+        { x: 10, y: 23, r: 2.8 },
+        { x: 29, y: 21, r: 2.6 },
+        { x: 20, y: 4, r: 2.4 },
+        { x: 5, y: 15, r: 2.2 },
+        { x: 34, y: 16, r: 2.2 },
+        { x: 20, y: 26, r: 2.4 }
+      ];
+      for (const p of drifts) {
+        let placed = 0;
+        for (let y = Math.ceil(p.y - p.r); y <= Math.floor(p.y + p.r); y++) {
+          for (let x = Math.ceil(p.x - p.r); x <= Math.floor(p.x + p.r); x++) {
+            if (!this.inBounds(x, y)) continue;
+            if (U.dist(x, y, p.x, p.y) > p.r) continue;
+            if (x <= 0 || y <= 0 || x >= COLS - 1 || y >= ROWS - 1) continue;
+            if (U.dist(x, y, 20, 15) < 5.4) continue;
+            const tile = this.tiles[y][x];
+            if (tile.type === T.SPAWN) continue;
+            tile.ash = 1;
+            placed++;
+          }
+        }
+        if (placed > 0) {
+          this.ashDrifts.push({ x: p.x * TILE + TILE / 2, y: p.y * TILE + TILE / 2, r: p.r * TILE });
+        }
+      }
+      // Тлеющие угли — маленькие пятна, которые обжигают, но проезжаемы.
+      for (let i = 0; i < 5; i++) {
+        const spot = this._freeSpot(6, 4);
+        if (!spot) continue;
+        for (let y = spot.y - 1; y <= spot.y + 1; y++) {
+          for (let x = spot.x - 1; x <= spot.x + 1; x++) {
+            if (!this.inBounds(x, y)) continue;
+            if (U.dist(x, y, spot.x, spot.y) > 1.6) continue;
+            if (U.dist(x, y, 20, 15) < 5.4) continue;
+            const tile = this.tiles[y][x];
+            if (tile.type === T.SPAWN) continue;
+            tile.ember = 1;
+          }
+        }
+        this.emberPatches.push({
+          x: spot.x * TILE + TILE / 2,
+          y: spot.y * TILE + TILE / 2,
+          r: TILE * 1.8
+        });
+      }
+      this.version++;
     }
 
     _rawSet(x, y, type) {
