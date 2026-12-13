@@ -402,10 +402,18 @@
       const base = parseFloat(getComputedStyle(stage).getPropertyValue('--tc-base')) || 22;
       const actionW = base * 2.15 * 3 + 12;
       const stickW = base * 2.3 + 18;
+      // Уводим управление в боковые поля только если оно там ПОЛНОСТЬЮ
+      // помещается. Иначе кнопки остаются в сцене: иначе высокий стек
+      // рядов вылезал за её верх и наезжал на верхнюю панель.
+      const actionH = base * 2.15 * 4 + base * 2.8 + 40;
+      const topbar = document.querySelector('.topbar');
+      const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 0;
+      const roomH = s.bottom - topbarBottom - 8;
       const docked = this.active && this.game && this.game.isActive() &&
         window.innerHeight <= 620 &&
         left >= stickW + 20 &&
-        right >= actionW + 16;
+        right >= actionW + 16 &&
+        actionH <= roomH;
       stage.classList.toggle('tc-side', docked);
       if (docked) {
         stage.style.setProperty('--tc-side-left', left.toFixed(1) + 'px');

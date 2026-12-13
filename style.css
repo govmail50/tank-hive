@@ -1763,21 +1763,102 @@ kbd {
   height: 100%;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Телефон: крупное поле, читаемый HUD, кнопки не лезут на панель.    */
+/*                                                                     */
+/*  Раньше сцена резервировала 150 px под док, которого на телефоне    */
+/*  нет, — поле сжималось до 38% ширины. Кнопки при этом были выше     */
+/*  сцены и заходили на верхнюю панель.                                */
+/* ------------------------------------------------------------------ */
+@media (max-height: 520px) and (pointer: coarse),
+       (max-width: 900px) and (pointer: coarse) {
+  /* Сцена занимает всю доступную высоту: над ней только верхняя панель. */
+  .stage {
+    width: min(100%, calc((100dvh - 52px) * 4 / 3));
+    max-height: calc(100dvh - 52px);
+    /* Без size-контейнера окна могут выйти на весь экран, а не ютиться
+       внутри маленькой сцены (иначе стартовое окно приходится листать). */
+    container-type: normal;
+  }
+
+  /* Окна (старт, пауза, финал) — на весь экран, без прокрутки. */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    padding: 8px;
+  }
+  .overlay-card {
+    max-height: calc(100dvh - 16px);
+    padding: 12px 16px;
+  }
+  .start-card { width: min(640px, 100%); }
+  .display-title { font-size: clamp(20px, 5.4vh, 30px); }
+  .lead { font-size: clamp(9px, 2.1vh, 12px); }
+  .race-pick { gap: 6px; }
+  .race-card { padding: 7px 8px; }
+  .race-name { font-size: clamp(11px, 2.6vh, 14px); }
+  .race-tag, .race-stat { font-size: clamp(8px, 1.9vh, 10px); }
+
+  /* HUD: цифры здоровья были 7 px — вдвое крупнее и с запасом ширины. */
+  /* Телеметрия забирает свободное место: подпись + значение должны
+     помещаться в блок целиком, иначе цифры вылезают за рамку. */
+  .telemetry { flex: 1 1 auto; gap: 8px; }
+  .readout-hp, .readout-base {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: clamp(78px, 12vw, 132px);
+  }
+  .readout-shield {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: clamp(78px, 12vw, 132px);
+  }
+  .readout-top { font-size: clamp(8px, 1.5vw, 10px); letter-spacing: 0.06em; gap: 4px; }
+  .readout-top b { font-size: clamp(11px, 2.2vw, 14px); }
+  .meter { height: 4px; margin-top: 3px; }
+
+  /* Управление: стек из 5 рядов не должен доходить до верхней панели. */
+  .stage { --tc-base: clamp(15px, 3.6vh, 22px); }
+  .tc-actions { gap: 4px; }
+  .tc-row { gap: 4px; }
+  .tc-btn span {
+    font-size: max(8px, calc(var(--tc-base) * 0.26));
+  }
+}
+
 /* Телефон в альбомной ориентации: 5 рядов кнопок должны влезть по высоте. */
 @media (max-height: 460px) and (pointer: coarse) {
   .brand-text h1 { font-size: 11px; }
-  .readout-hp, .readout-base { flex: 0 1 56px; width: 56px; }
-  .readout-shield { flex: 0 1 56px; width: 56px; }
-  .readout-top b { font-size: 7px; }
-  .readout-res { flex: 0 0 36px; width: 36px; }
-  .readout-res .readout-top b { font-size: 10px; }
-  .readout-wave { flex: 0 0 34px; width: 34px; }
-  .stage { --tc-base: 22px; --tc-stick: 104px; }
+  /* Здоровье танка и матки должно читаться: 7 px было нечитаемо. */
+  .telemetry { flex: 1 1 auto; gap: 8px; }
+  .readout-hp, .readout-base {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: clamp(78px, 12vw, 132px);
+  }
+  .readout-shield {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: clamp(78px, 12vw, 132px);
+  }
+  .readout-top { font-size: clamp(8px, 1.6vw, 10px); letter-spacing: 0.05em; gap: 4px; }
+  .readout-top b { font-size: clamp(12px, 2.4vw, 15px); }
+  .meter { height: 4px; margin-top: 3px; }
+  /* Ресурс и волна — фиксированные, но с местом под подпись. */
+  .readout-res { flex: 0 0 clamp(62px, 8vw, 78px); width: clamp(62px, 8vw, 78px); }
+  .readout-res .readout-top b { font-size: clamp(12px, 2.4vw, 15px); }
+  .readout-res .readout-top span { font-size: clamp(8px, 1.5vw, 9px); }
+  .readout-wave { flex: 0 0 clamp(50px, 6.5vw, 64px); width: clamp(50px, 6.5vw, 64px); }
+  .readout-wave .readout-top b { font-size: clamp(11px, 2.2vw, 14px); }
+  .readout-wave .readout-top span { font-size: clamp(8px, 1.5vw, 9px); }
+  /* Кнопки соразмерны высоте экрана: 5 рядов должны оставить место полю. */
+  .stage { --tc-base: clamp(14px, 3.4vh, 20px); --tc-stick: 96px; }
   .tc-actions { gap: 3px; right: 8px; bottom: 8px; }
   .tc-row { gap: 3px; }
   .tc-stick { left: 8px; bottom: 8px; }
   .tc-main .tc-btn { --tc-size: calc(var(--tc-base) * 2.15); }
   .tc-main .tc-fire { --tc-size: calc(var(--tc-base) * 2.8); }
+  /* Подписи прячем только там, где они физически не помещаются. */
   .tc-btn span { display: none; }
   .tc-fire span { display: block; }
   .tc-empty { display: none; }
